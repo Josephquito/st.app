@@ -1,0 +1,37 @@
+<div class="page">
+  <div>
+    <a routerLink="/settings" class="text-sm text-base-content/60 hover:underline"
+      >← Ajustes</a
+    >
+    <h1 class="title">Mi negocio</h1>
+    <p class="subtitle">
+      Lo que el asistente sabe de tu negocio y lo que puede o no puede hacer.
+    </p>
+  </div>
+
+  <div role="tablist" class="tabs tabs-boxed w-fit">
+    <a
+      role="tab"
+      class="tab"
+      routerLink="general"
+      routerLinkActive="tab-active"
+      >General</a
+    >
+    <a
+      role="tab"
+      class="tab"
+      routerLink="pagos"
+      routerLinkActive="tab-active"
+      >Pagos</a
+    >
+    <a
+      role="tab"
+      class="tab"
+      routerLink="catalogo"
+      routerLinkActive="tab-active"
+      >Catálogo</a
+    >
+  </div>
+
+  <router-outlet />
+</div>

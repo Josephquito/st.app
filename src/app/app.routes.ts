@@ -107,12 +107,50 @@ export const routes: Routes = [
       import('./pages/kardex/kardex.page').then((m) => m.KardexPage),
   },
 
+  // Chats: espejo de solo lectura de WhatsApp
+  {
+    path: 'chats',
+    canActivate: [AuthGuard, CompanySelectedGuard],
+    loadComponent: () =>
+      import('./pages/chats/chats.page').then((m) => m.ChatsPage),
+  },
+
   // Settings y subrutas
   {
     path: 'settings',
     canActivate: [AuthGuard, CompanySelectedGuard],
     loadComponent: () =>
       import('./pages/settings/settings.page').then((m) => m.SettingsPage),
+  },
+  {
+    path: 'settings/mi-negocio',
+    canActivate: [AuthGuard, CompanySelectedGuard],
+    loadComponent: () =>
+      import('./pages/mi-negocio/mi-negocio.page').then((m) => m.MiNegocioPage),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'general' },
+      {
+        path: 'general',
+        loadComponent: () =>
+          import('./pages/mi-negocio/general/general.page').then(
+            (m) => m.MiNegocioGeneralPage,
+          ),
+      },
+      {
+        path: 'pagos',
+        loadComponent: () =>
+          import('./pages/mi-negocio/pagos/pagos.page').then(
+            (m) => m.MiNegocioPagosPage,
+          ),
+      },
+      {
+        path: 'catalogo',
+        loadComponent: () =>
+          import('./pages/mi-negocio/catalogo/catalogo.page').then(
+            (m) => m.MiNegocioCatalogoPage,
+          ),
+      },
+    ],
   },
   {
     path: 'settings/import-accounts',

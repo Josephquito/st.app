@@ -1,0 +1,168 @@
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body gap-3">
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <div>
+        <h2 class="font-semibold">Catálogo de productos</h2>
+        <p class="text-xs text-base-content/60">
+          Cada plataforma tiene sus precios por duración. Cuando el cliente pregunta por una, se le envía la lista
+          exacta, sin pasar por la IA.
+        </p>
+      </div>
+      <button class="btn btn-neutral btn-sm" type="button" (click)="nuevo()">Nuevo producto</button>
+    </div>
+
+    <div *ngIf="loading" class="flex justify-center py-6">
+      <span class="loading loading-spinner loading-md"></span>
+    </div>
+
+    <div *ngIf="error" class="alert alert-error">
+      <span>{{ error }}</span>
+      <button class="btn btn-sm" type="button" (click)="load()">Reintentar</button>
+    </div>
+
+    <p *ngIf="!loading && !error && productos.length === 0" class="text-sm text-base-content/60">
+      Todavía no hay productos. Crea el primero con "Nuevo producto".
+    </p>
+
+    <ul class="flex flex-col gap-2">
+      <li *ngFor="let p of productos" class="rounded-lg bg-base-200 p-3" [class.opacity-50]="!p.activo">
+        <div class="flex items-center gap-2 flex-wrap">
+          <input type="checkbox" class="toggle toggle-sm" [checked]="p.activo" (change)="toggle(p)" />
+          <span class="font-semibold">{{ p.nombre }}</span>
+          <span *ngIf="!p.usaReglasGenerales" class="badge badge-warning badge-sm">Reglas propias</span>
+          <span *ngIf="p.usaReglasGenerales && p.reglasParticulares" class="badge badge-info badge-sm">
+            Generales + extra
+          </span>
+          <span class="flex-1"></span>
+          <button class="btn btn-ghost btn-xs" type="button" (click)="editar(p)">Editar</button>
+          <button class="btn btn-ghost btn-xs text-error" type="button" (click)="borrar = p">Borrar</button>
+        </div>
+
+        <div class="flex gap-1.5 flex-wrap mt-2">
+          <span *ngFor="let x of ordenados(p.precios)" class="badge badge-neutral badge-lg">{{ etiqueta(x) }}</span>
+          <span *ngIf="p.precios.length === 0" class="text-xs text-base-content/50">Sin precios cargados</span>
+        </div>
+
+        <p *ngIf="p.descripcion" class="text-sm text-base-content/70 mt-2">{{ p.descripcion }}</p>
+      </li>
+    </ul>
+  </div>
+</div>
+
+<!-- Modal crear / editar -->
+<dialog class="modal" [class.modal-open]="!!form">
+  <div class="modal-box max-w-2xl" *ngIf="form">
+    <h3 class="font-bold text-lg">{{ form.id ? 'Editar' : 'Nuevo' }} producto</h3>
+
+    <div class="flex flex-col gap-3 mt-3">
+      <label class="form-control">
+        <span class="label-text mb-1">Plataforma</span>
+        <input class="input input-bordered" placeholder="Ej: Netflix" [(ngModel)]="form.nombre" />
+      </label>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Cómo lo escriben los clientes (opcional, separado por comas)</span>
+        <input class="input input-bordered" placeholder="nefli, netfli" [(ngModel)]="form.palabras" />
+      </label>
+
+      <!-- Chips de precios -->
+      <div class="form-control">
+        <span class="label-text mb-1">Precios por duración</span>
+
+        <div class="flex gap-1.5 flex-wrap mb-2 min-h-8">
+          <span *ngFor="let x of ordenados(form.precios)" class="badge badge-neutral badge-lg gap-2">
+            {{ etiqueta(x) }}
+            <button type="button" class="opacity-70 hover:opacity-100" (click)="quitarChip(x.meses)" title="Quitar">
+              ✕
+            </button>
+          </span>
+          <span *ngIf="form.precios.length === 0" class="text-xs text-base-content/50">Aún sin precios</span>
+        </div>
+
+        <div class="flex gap-2 items-center flex-wrap">
+          <input
+            type="number"
+            min="1"
+            class="input input-bordered input-sm w-24"
+            placeholder="Meses"
+            [(ngModel)]="nuevoChip.meses"
+            (keyup.enter)="agregarChip()"
+          />
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            class="input input-bordered input-sm w-28"
+            placeholder="Precio"
+            [(ngModel)]="nuevoChip.precio"
+            (keyup.enter)="agregarChip()"
+          />
+          <button class="btn btn-sm" type="button" (click)="agregarChip()">Agregar</button>
+        </div>
+        <span *ngIf="chipError" class="text-xs text-error mt-1">{{ chipError }}</span>
+      </div>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Descripción (opcional)</span>
+        <textarea
+          class="textarea textarea-bordered"
+          rows="2"
+          placeholder="Ej: 1 pantalla, perfil de cuenta compartida…"
+          [(ngModel)]="form.descripcion"
+        ></textarea>
+      </label>
+
+      <!-- Reglas -->
+      <div class="rounded-lg border border-base-300 p-3 flex flex-col gap-2">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" class="toggle toggle-sm" [(ngModel)]="form.usaReglasGenerales" />
+          <span class="text-sm font-medium">Aplicar las reglas generales a este producto</span>
+        </label>
+        <p class="text-xs text-base-content/60">
+          {{
+            form.usaReglasGenerales
+              ? 'Sigue las reglas generales. Puedes agregar reglas extra solo para este producto.'
+              : 'No sigue las reglas generales: solo las reglas propias de abajo.'
+          }}
+        </p>
+        <textarea
+          class="textarea textarea-bordered"
+          rows="3"
+          [placeholder]="form.usaReglasGenerales ? 'Reglas extra de este producto (opcional)' : 'Reglas propias de este producto'"
+          [(ngModel)]="form.reglasParticulares"
+        ></textarea>
+      </div>
+
+      <!-- Vista previa -->
+      <div *ngIf="vistaPrevia">
+        <span class="label-text">Así lo recibe el cliente</span>
+        <pre class="mt-1 text-sm whitespace-pre-wrap bg-base-200 rounded p-2 font-sans">{{ vistaPrevia }}</pre>
+      </div>
+    </div>
+
+    <div class="modal-action">
+      <button class="btn" type="button" (click)="form = null" [disabled]="saving">Cancelar</button>
+      <button class="btn btn-neutral" type="button" (click)="guardar()" [disabled]="saving || !formValido">
+        <span *ngIf="saving" class="loading loading-spinner loading-xs"></span>
+        Guardar
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<app-confirm-action-modal
+  [open]="!!borrar"
+  title="¿Borrar este producto?"
+  message="El asistente dejará de ofrecerlo."
+  confirmLabel="Borrar"
+  [danger]="true"
+  [loading]="deleting"
+  (confirm)="confirmarBorrar()"
+  (cancel)="borrar = null"
+/>
+
+<div *ngIf="toast" class="toast toast-end toast-bottom z-[99999]">
+  <div class="alert" [class.alert-success]="toast.type === 'success'" [class.alert-error]="toast.type === 'error'">
+    <span>{{ toast.message }}</span>
+  </div>
+</div>

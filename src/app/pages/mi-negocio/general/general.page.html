@@ -1,0 +1,211 @@
+<div *ngIf="loading" class="flex justify-center py-8">
+  <span class="loading loading-spinner loading-md"></span>
+</div>
+
+<div *ngIf="error" class="alert alert-error">
+  <span>{{ error }}</span>
+  <button class="btn btn-sm" type="button" (click)="load()">Reintentar</button>
+</div>
+
+<div *ngIf="!loading && !error" class="flex flex-col gap-4">
+  <!-- Negocio y tono -->
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body gap-3">
+      <h2 class="font-semibold">Negocio y tono</h2>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Nombre del negocio</span>
+        <input class="input input-bordered" [(ngModel)]="cfg['nombre_negocio']" />
+      </label>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Personalidad y tono</span>
+        <textarea
+          class="textarea textarea-bordered"
+          rows="3"
+          placeholder="Ej: amable, cercano, usa un lenguaje sencillo y pocas palabras."
+          [(ngModel)]="cfg['personalidad']"
+        ></textarea>
+      </label>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Saludo</span>
+        <input class="input input-bordered" [(ngModel)]="cfg['saludo']" />
+      </label>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Frases al pasar con una persona</span>
+        <textarea
+          class="textarea textarea-bordered"
+          rows="5"
+          placeholder="Una frase por línea, ej:&#10;ya le veo&#10;dejame preguntar&#10;mmm dejame revisar"
+          [(ngModel)]="cfg['mensaje_escalado']"
+        ></textarea>
+        <span class="label-text-alt mt-1 text-base-content/60">
+          Una por línea. El asistente alterna entre ellas para no sonar repetitivo.
+        </span>
+      </label>
+
+      <div class="flex justify-end">
+        <button class="btn btn-neutral btn-sm" type="button" (click)="guardarNegocio()" [disabled]="savingNegocio">
+          <span *ngIf="savingNegocio" class="loading loading-spinner loading-xs"></span>
+          Guardar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IA y modelo -->
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body gap-3">
+      <h2 class="font-semibold">Inteligencia artificial</h2>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Modelo</span>
+        <select class="select select-bordered" [(ngModel)]="cfg['modelo']">
+          <option *ngFor="let m of modelos" [value]="m.id">{{ m.label }}</option>
+        </select>
+      </label>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Largo máximo de cada respuesta (tokens)</span>
+        <input type="number" min="50" max="4000" class="input input-bordered" [(ngModel)]="cfg['max_tokens']" />
+        <span class="label-text-alt mt-1 text-base-content/60">
+          Más bajo = respuestas más cortas y más baratas. Recomendado: 200–400.
+        </span>
+      </label>
+
+      <div class="flex justify-end">
+        <button class="btn btn-neutral btn-sm" type="button" (click)="guardarIA()" [disabled]="savingIA">
+          <span *ngIf="savingIA" class="loading loading-spinner loading-xs"></span>
+          Guardar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reglas -->
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body gap-4">
+      <h2 class="font-semibold">Reglas del asistente</h2>
+
+      <div *ngFor="let t of tipos">
+        <p class="text-sm font-medium">{{ t.titulo }}</p>
+        <p class="text-xs text-base-content/60 mb-2">{{ t.ayuda }}</p>
+
+        <ul class="flex flex-col gap-1 mb-2">
+          <li
+            *ngFor="let r of reglasDe(t.tipo)"
+            class="flex items-center gap-2 rounded-lg bg-base-200 px-3 py-2"
+          >
+            <input
+              type="checkbox"
+              class="toggle toggle-sm"
+              [checked]="r.activo"
+              (change)="toggleRegla(r)"
+              title="Activa / inactiva"
+            />
+            <span class="flex-1 text-sm" [class.opacity-50]="!r.activo">{{ r.descripcion }}</span>
+            <button class="btn btn-ghost btn-xs text-error" type="button" (click)="borrarRegla(r)">
+              Quitar
+            </button>
+          </li>
+        </ul>
+
+        <div class="flex gap-2">
+          <input
+            class="input input-bordered input-sm flex-1"
+            placeholder="Agregar regla…"
+            [(ngModel)]="nuevaRegla[t.tipo]"
+            (keyup.enter)="agregarRegla(t.tipo)"
+          />
+          <button class="btn btn-sm" type="button" (click)="agregarRegla(t.tipo)">Agregar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Información del negocio -->
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body gap-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">Información del negocio</h2>
+        <button class="btn btn-sm" type="button" (click)="nuevaInfo()">Agregar</button>
+      </div>
+      <p class="text-xs text-base-content/60">
+        Horarios, políticas, cómo funcionan las plataformas… lo que el asistente puede contarle al cliente.
+      </p>
+
+      <p *ngIf="info.length === 0" class="text-sm text-base-content/60">Todavía no hay información cargada.</p>
+
+      <ul class="flex flex-col gap-2">
+        <li *ngFor="let i of info" class="rounded-lg bg-base-200 px-3 py-2">
+          <div class="flex items-center gap-2">
+            <input type="checkbox" class="toggle toggle-sm" [checked]="i.activo" (change)="toggleInfo(i)" />
+            <span class="badge badge-sm">{{ categoriaLabel(i.categoria) }}</span>
+            <span class="flex-1 text-sm font-medium" [class.opacity-50]="!i.activo">{{ i.titulo }}</span>
+            <button class="btn btn-ghost btn-xs" type="button" (click)="editarInfo(i)">Editar</button>
+            <button class="btn btn-ghost btn-xs text-error" type="button" (click)="borrarInfo = i">Borrar</button>
+          </div>
+          <p class="text-sm text-base-content/70 mt-1 whitespace-pre-line" [class.opacity-50]="!i.activo">
+            {{ i.contenido }}
+          </p>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- Modal crear / editar información -->
+<dialog class="modal" [class.modal-open]="!!formInfo">
+  <div class="modal-box" *ngIf="formInfo">
+    <h3 class="font-bold text-lg">{{ formInfo.id ? 'Editar' : 'Nueva' }} información</h3>
+
+    <div class="flex flex-col gap-3 mt-3">
+      <label class="form-control">
+        <span class="label-text mb-1">Categoría</span>
+        <select class="select select-bordered" [(ngModel)]="formInfo.categoria">
+          <option *ngFor="let c of categorias" [value]="c.id">{{ c.label }}</option>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Título</span>
+        <input class="input input-bordered" placeholder="Ej: Horario de atención" [(ngModel)]="formInfo.titulo" />
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Contenido</span>
+        <textarea class="textarea textarea-bordered" rows="5" [(ngModel)]="formInfo.contenido"></textarea>
+      </label>
+    </div>
+
+    <div class="modal-action">
+      <button class="btn" type="button" (click)="formInfo = null" [disabled]="savingInfo">Cancelar</button>
+      <button
+        class="btn btn-neutral"
+        type="button"
+        (click)="guardarInfo()"
+        [disabled]="savingInfo || !formInfo.titulo.trim() || !formInfo.contenido.trim()"
+      >
+        <span *ngIf="savingInfo" class="loading loading-spinner loading-xs"></span>
+        Guardar
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<app-confirm-action-modal
+  [open]="!!borrarInfo"
+  title="¿Borrar esta información?"
+  message="El asistente dejará de usarla."
+  confirmLabel="Borrar"
+  [danger]="true"
+  [loading]="deletingInfo"
+  (confirm)="confirmarBorrarInfo()"
+  (cancel)="borrarInfo = null"
+/>
+
+<div *ngIf="toast" class="toast toast-end toast-bottom z-[99999]">
+  <div class="alert" [class.alert-success]="toast.type === 'success'" [class.alert-error]="toast.type === 'error'">
+    <span>{{ toast.message }}</span>
+  </div>
+</div>

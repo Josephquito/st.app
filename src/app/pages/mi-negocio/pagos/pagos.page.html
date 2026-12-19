@@ -1,0 +1,137 @@
+<div class="flex flex-col gap-4">
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body gap-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h2 class="font-semibold">Métodos de pago</h2>
+          <p class="text-xs text-base-content/60">
+            Cada método es un mensaje de WhatsApp que se envía <b>tal cual</b>, sin pasar por la IA. Si el cliente no
+            nombra un banco se envía el de menor orden; si lo nombra, el que tenga esa palabra clave.
+          </p>
+        </div>
+        <button class="btn btn-neutral btn-sm" type="button" (click)="nuevo()">Nuevo método</button>
+      </div>
+
+      <div *ngIf="loading" class="flex justify-center py-6">
+        <span class="loading loading-spinner loading-md"></span>
+      </div>
+
+      <div *ngIf="error" class="alert alert-error">
+        <span>{{ error }}</span>
+        <button class="btn btn-sm" type="button" (click)="load()">Reintentar</button>
+      </div>
+
+      <p *ngIf="!loading && !error && metodos.length === 0" class="text-sm text-base-content/60">
+        Todavía no hay métodos de pago.
+      </p>
+
+      <ul class="flex flex-col gap-3">
+        <li *ngFor="let m of metodos" class="rounded-lg bg-base-200 p-3" [class.opacity-50]="!m.activo">
+          <div class="flex items-center gap-2 flex-wrap">
+            <input type="checkbox" class="toggle toggle-sm" [checked]="m.activo" (change)="toggle(m)" />
+            <span class="badge badge-neutral badge-sm">{{ m.codigo }}</span>
+            <span class="text-xs text-base-content/60">orden {{ m.orden }}</span>
+            <span class="flex-1"></span>
+            <button class="btn btn-ghost btn-xs" type="button" (click)="editar(m)">Editar</button>
+            <button class="btn btn-ghost btn-xs text-error" type="button" (click)="borrar = m">Borrar</button>
+          </div>
+          <div class="flex gap-1 flex-wrap mt-2">
+            <span *ngFor="let k of m.palabrasClave" class="badge badge-outline badge-sm">{{ k }}</span>
+            <span *ngIf="m.palabrasClave.length === 0" class="text-xs text-base-content/50">
+              Sin palabras clave (solo se envía si es el principal)
+            </span>
+          </div>
+          <pre class="mt-2 text-sm whitespace-pre-wrap bg-base-100 rounded p-2 font-sans">{{ m.mensaje }}</pre>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body gap-3">
+      <h2 class="font-semibold">Mensaje después de los datos</h2>
+      <p class="text-xs text-base-content/60">
+        Se envía como un mensaje aparte justo después de los datos de pago.
+      </p>
+      <div class="flex gap-2">
+        <input class="input input-bordered flex-1" [(ngModel)]="comprobante" />
+        <button
+          class="btn btn-neutral"
+          type="button"
+          (click)="guardarComprobante()"
+          [disabled]="savingComprobante || !comprobante.trim()"
+        >
+          <span *ngIf="savingComprobante" class="loading loading-spinner loading-xs"></span>
+          Guardar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal crear / editar -->
+<dialog class="modal" [class.modal-open]="!!form">
+  <div class="modal-box max-w-2xl" *ngIf="form">
+    <h3 class="font-bold text-lg">{{ form.id ? 'Editar' : 'Nuevo' }} método de pago</h3>
+
+    <div class="flex flex-col gap-3 mt-3">
+      <div class="grid grid-cols-2 gap-3">
+        <label class="form-control">
+          <span class="label-text mb-1">Código</span>
+          <input class="input input-bordered" [(ngModel)]="form.codigo" />
+        </label>
+        <label class="form-control">
+          <span class="label-text mb-1">Orden</span>
+          <input type="number" min="0" class="input input-bordered" [(ngModel)]="form.orden" />
+        </label>
+      </div>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Palabras clave (separadas por coma)</span>
+        <input
+          class="input input-bordered"
+          placeholder="produbanco, jep, pacifico"
+          [(ngModel)]="form.palabras"
+        />
+        <span class="label-text-alt mt-1 text-base-content/60">
+          Si el cliente menciona alguna, se envía este mensaje.
+        </span>
+      </label>
+
+      <label class="form-control">
+        <span class="label-text mb-1">Mensaje (se envía exactamente así)</span>
+        <textarea
+          class="textarea textarea-bordered font-mono text-sm"
+          rows="12"
+          spellcheck="false"
+          [(ngModel)]="form.mensaje"
+        ></textarea>
+      </label>
+    </div>
+
+    <div class="modal-action">
+      <button class="btn" type="button" (click)="form = null" [disabled]="saving">Cancelar</button>
+      <button class="btn btn-neutral" type="button" (click)="guardar()" [disabled]="saving || !formValido">
+        <span *ngIf="saving" class="loading loading-spinner loading-xs"></span>
+        Guardar
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<app-confirm-action-modal
+  [open]="!!borrar"
+  title="¿Borrar este método de pago?"
+  message="El asistente dejará de enviarlo."
+  confirmLabel="Borrar"
+  [danger]="true"
+  [loading]="deleting"
+  (confirm)="confirmarBorrar()"
+  (cancel)="borrar = null"
+/>
+
+<div *ngIf="toast" class="toast toast-end toast-bottom z-[99999]">
+  <div class="alert" [class.alert-success]="toast.type === 'success'" [class.alert-error]="toast.type === 'error'">
+    <span>{{ toast.message }}</span>
+  </div>
+</div>

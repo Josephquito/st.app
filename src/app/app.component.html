@@ -89,6 +89,15 @@
         >
           Campañas
         </button>
+        <button
+          *ngIf="isLoggedIn"
+          type="button"
+          class="menu-link"
+          routerLink="/chats"
+          routerLinkActive="active"
+        >
+          Chats
+        </button>
       </ng-template>
 
       <!-- Submenu usuario desktop -->
@@ -312,6 +321,16 @@
       (click)="closeMobileMenu()"
     >
       Campañas
+    </button>
+    <button
+      *ngIf="isLoggedIn"
+      type="button"
+      class="mobile-link"
+      routerLink="/chats"
+      routerLinkActive="active"
+      (click)="closeMobileMenu()"
+    >
+      Chats
     </button>
   </ng-template>
 

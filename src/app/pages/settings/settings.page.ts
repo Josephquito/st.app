@@ -6,7 +6,7 @@ import {
   GoogleContactsService,
   GoogleContactsStatus,
 } from '../../services/google-contacts.service';
-import { BotService } from '../../services/bot.service';
+import { AgentPanelService, Feature } from '../../services/agent-panel.service';
 import { CompanyContextService } from '../../services/company-context.service';
 import { parseApiError } from '../../utils/error.utils';
 import { ConfirmActionModal } from '../../modales/confirmacion/confirm-action/confirm-action.modal';
@@ -20,7 +20,7 @@ import { ConfirmActionModal } from '../../modales/confirmacion/confirm-action/co
 })
 export class SettingsPage implements OnInit {
   private googleApi = inject(GoogleContactsService);
-  private botApi = inject(BotService);
+  private panel = inject(AgentPanelService);
   private ctx = inject(CompanyContextService);
 
   // Google Contacts
@@ -31,10 +31,11 @@ export class SettingsPage implements OnInit {
   loadingDisconnect = false;
   disconnectOpen = false;
 
-  // Agente Bot
-  loadingAgent = false;
-  agentEnabled: boolean | null = null;
-  agentError = '';
+  // Módulos del asistente (kommo-agent)
+  loadingFeatures = false;
+  features: Feature[] = [];
+  featuresError = '';
+  togglingKey: string | null = null;
 
   // Toast
   toast: { message: string; type: 'success' | 'error' } | null = null;
@@ -46,7 +47,7 @@ export class SettingsPage implements OnInit {
 
   ngOnInit() {
     this.loadStatus();
-    this.loadAgentStatus();
+    this.loadFeatures();
   }
 
   // ── Google Contacts ───────────────────────────────────────────────────────
@@ -107,31 +108,33 @@ export class SettingsPage implements OnInit {
     }
   }
 
-  // ── Agente Bot ────────────────────────────────────────────────────────────
+  // ── Módulos del asistente ─────────────────────────────────────────────────
 
-  async loadAgentStatus() {
-    this.loadingAgent = true;
-    this.agentError = '';
+  async loadFeatures() {
+    this.loadingFeatures = true;
+    this.featuresError = '';
     try {
-      const result = await this.botApi.getAgentStatus();
-      this.agentEnabled = result.enabled;
+      this.features = await this.panel.listFeatures();
     } catch (e: any) {
-      this.agentError = parseApiError(e);
+      this.featuresError = parseApiError(e);
     } finally {
-      this.loadingAgent = false;
+      this.loadingFeatures = false;
     }
   }
 
-  async toggleAgent() {
-    this.loadingAgent = true;
+  async toggleFeature(f: Feature) {
+    this.togglingKey = f.key;
     try {
-      const result = await this.botApi.toggleAgent();
-      this.agentEnabled = result.enabled;
-      this.showToast(result.message, 'success');
+      const updated = await this.panel.setFeature(f.key, !f.enabled);
+      f.enabled = updated.enabled;
+      this.showToast(
+        `${f.name}: ${f.enabled ? 'encendido' : 'apagado'}.`,
+        'success',
+      );
     } catch (e: any) {
       this.showToast(parseApiError(e), 'error');
     } finally {
-      this.loadingAgent = false;
+      this.togglingKey = null;
     }
   }
 

@@ -1,0 +1,270 @@
+<div class="chats-wrap">
+  <div class="card bg-base-100 shadow-sm h-full overflow-hidden flex flex-row">
+    <!-- ───────── Lista ───────── -->
+    <aside
+      class="w-full md:w-80 md:border-r border-base-200 flex-col min-h-0"
+      [ngClass]="selectedId !== null || sinChat ? 'hidden md:flex' : 'flex'"
+    >
+      <div class="p-3 border-b border-base-200 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <h1 class="font-bold text-lg">Chats</h1>
+          <span
+            class="flex items-center gap-1 text-xs"
+            [class.text-success]="conectado"
+            [class.text-base-content]="!conectado"
+            [class.opacity-60]="!conectado"
+            [title]="conectado ? 'Recibiendo en tiempo real' : 'Reconectando…'"
+          >
+            <span class="inline-block w-2 h-2 rounded-full" [class.bg-success]="conectado" [class.bg-base-300]="!conectado"></span>
+            {{ conectado ? 'En vivo' : 'Reconectando' }}
+          </span>
+        </div>
+        <div class="relative">
+          <input
+            class="input input-bordered input-sm w-full pr-8"
+            type="search"
+            placeholder="Buscar cliente de la intranet…"
+            [(ngModel)]="busqueda"
+            (ngModelChange)="onBuscar()"
+          />
+          <span *ngIf="buscando" class="loading loading-spinner loading-xs absolute right-8 top-2"></span>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto min-h-0">
+        <!-- Resultados de búsqueda (clientes de la intranet) -->
+        <ng-container *ngIf="busqueda.trim()">
+          <div class="px-3 py-2 flex items-center justify-between text-xs text-base-content/60">
+            <span>Clientes de la intranet</span>
+            <button class="link" type="button" (click)="limpiarBusqueda()">Limpiar</button>
+          </div>
+          <div *ngIf="errorBusqueda" class="alert alert-error m-3 text-sm"><span>{{ errorBusqueda }}</span></div>
+          <p *ngIf="!buscando && !errorBusqueda && resultados.length === 0" class="text-sm text-base-content/60 px-4 pb-4">
+            Ningún cliente coincide.
+          </p>
+          <button
+            *ngFor="let r of resultados"
+            type="button"
+            class="w-full text-left flex gap-3 px-3 py-2.5 hover:bg-base-200 border-b border-base-200/60"
+            [class.bg-base-200]="(r.chatId && r.chatId === selectedId) || sinChat?.id === r.cliente.id"
+            (click)="elegirCliente(r)"
+          >
+            <div class="avatar placeholder shrink-0">
+              <div class="bg-neutral text-neutral-content rounded-full w-10">
+                <span>{{ iniciales({ nombre: r.cliente.name, nombrePerfil: null }) }}</span>
+              </div>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="font-medium truncate">{{ r.cliente.name }}</span>
+                <span class="badge badge-sm shrink-0" [class.badge-success]="r.chatId" [class.badge-ghost]="!r.chatId">
+                  {{ r.chatId ? 'Con chat' : 'Sin chat' }}
+                </span>
+              </div>
+              <p class="text-sm text-base-content/60 truncate">{{ r.cliente.contact }}</p>
+            </div>
+          </button>
+        </ng-container>
+
+        <ng-container *ngIf="!busqueda.trim()">
+        <div *ngIf="errorList" class="alert alert-error m-3 text-sm">
+          <span>{{ errorList }}</span>
+          <button class="btn btn-xs" type="button" (click)="cargarLista(true)">Reintentar</button>
+        </div>
+
+        <div *ngIf="loadingList && chats.length === 0" class="flex justify-center py-8">
+          <span class="loading loading-spinner loading-md"></span>
+        </div>
+
+        <p *ngIf="!loadingList && !errorList && chats.length === 0" class="text-sm text-base-content/60 p-4">
+          Todavía no hay chats. Aparecerán cuando los clientes escriban.
+        </p>
+
+        <button
+          *ngFor="let c of chats"
+          type="button"
+          class="w-full text-left flex gap-3 px-3 py-2.5 hover:bg-base-200 border-b border-base-200/60"
+          [class.bg-base-200]="c.id === selectedId"
+          (click)="abrir(c)"
+        >
+          <div class="avatar placeholder shrink-0">
+            <div class="bg-neutral text-neutral-content rounded-full w-10">
+              <span>{{ iniciales(c) }}</span>
+            </div>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-medium truncate">{{ titulo(c) }}</span>
+              <span class="text-xs text-base-content/50 shrink-0">{{ horaLista(c.ultimo.fecha) }}</span>
+            </div>
+            <p class="text-sm text-base-content/60 truncate">{{ vistaPrevia(c) }}</p>
+          </div>
+        </button>
+
+        <div *ngIf="hayMasChats" class="p-3 text-center">
+          <button class="btn btn-sm btn-ghost" type="button" (click)="cargarLista(false)" [disabled]="loadingList">
+            Ver más
+          </button>
+        </div>
+        </ng-container>
+      </div>
+    </aside>
+
+    <!-- ───────── Conversación ───────── -->
+    <section class="flex-1 flex-col min-h-0 min-w-0" [ngClass]="selectedId === null && !sinChat ? 'hidden md:flex' : 'flex'">
+      <div *ngIf="!contacto && sinChat" class="flex-1 grid place-items-center text-sm p-6 text-center">
+        <div class="max-w-xs">
+          <p class="font-semibold">{{ sinChat.name }}</p>
+          <p class="text-base-content/60">{{ sinChat.contact }}</p>
+          <p class="text-base-content/60 mt-3">
+            Todavía no ha escrito a este número. El chat aparecerá solo cuando envíe su primer mensaje.
+          </p>
+          <button class="btn btn-sm btn-ghost mt-3 md:hidden" type="button" (click)="cerrar()">← Volver</button>
+        </div>
+      </div>
+      <div *ngIf="!contacto && !sinChat" class="flex-1 grid place-items-center text-base-content/50 text-sm p-6 text-center">
+        Elige un chat para ver la conversación.<br />Es un espejo de WhatsApp: aquí no se envían mensajes.
+      </div>
+
+      <ng-container *ngIf="contacto">
+        <!-- Cabecera -->
+        <div class="p-3 border-b border-base-200 flex items-center gap-3">
+          <button class="btn btn-ghost btn-sm md:hidden" type="button" (click)="cerrar()">←</button>
+          <div class="avatar placeholder">
+            <div class="bg-neutral text-neutral-content rounded-full w-9">
+              <span>{{ iniciales(contacto) }}</span>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <p class="font-semibold truncate">{{ titulo(contacto) }}</p>
+            <p class="text-xs text-base-content/60 truncate">
+              {{ contacto.telefono }}
+              <ng-container *ngIf="contacto.nombrePerfil && contacto.nombre !== contacto.nombrePerfil">
+                · {{ contacto.nombre }}
+              </ng-container>
+            </p>
+          </div>
+          <span class="badge badge-ghost badge-sm ml-auto shrink-0">Solo lectura</span>
+        </div>
+
+        <!-- Mensajes -->
+        <div #scroller class="flex-1 overflow-y-auto min-h-0 p-3 flex flex-col gap-1 bg-base-200/40">
+          <div *ngIf="loadingChat" class="flex justify-center py-8">
+            <span class="loading loading-spinner loading-md"></span>
+          </div>
+          <div *ngIf="errorChat" class="alert alert-error text-sm"><span>{{ errorChat }}</span></div>
+
+          <div *ngIf="hayMasMensajes && !loadingChat" class="text-center mb-2">
+            <button class="btn btn-xs btn-ghost" type="button" (click)="cargarAnteriores()" [disabled]="loadingMas">
+              <span *ngIf="loadingMas" class="loading loading-spinner loading-xs"></span>
+              Cargar mensajes anteriores
+            </button>
+          </div>
+
+          <ng-container *ngFor="let b of burbujas; trackBy: trackBurbuja">
+            <div *ngIf="b.tipo === 'dia'" class="text-center my-2">
+              <span class="badge badge-ghost badge-sm capitalize">{{ b.etiqueta }}</span>
+            </div>
+
+            <div *ngIf="b.tipo === 'mensaje'" class="flex" [class.justify-end]="b.m.origen !== 'cliente'">
+              <div
+                class="bubble rounded-2xl px-3 py-2 text-sm shadow-sm"
+                [class.bg-base-100]="b.m.origen === 'cliente'"
+                [class.rounded-tl-sm]="b.m.origen === 'cliente'"
+                [class.bg-neutral]="b.m.origen === 'humano'"
+                [class.text-neutral-content]="b.m.origen === 'humano'"
+                [class.bg-info]="b.m.origen === 'ia'"
+                [class.text-info-content]="b.m.origen === 'ia'"
+                [class.bg-secondary]="b.m.origen === 'automatico'"
+                [class.text-secondary-content]="b.m.origen === 'automatico'"
+                [class.rounded-tr-sm]="b.m.origen !== 'cliente'"
+              >
+                <p *ngIf="b.m.origen !== 'cliente'" class="text-[10px] uppercase tracking-wide opacity-70 mb-0.5">
+                  {{ etiquetaOrigen(b.m.origen) }}
+                </p>
+                <p *ngIf="b.m.texto">{{ b.m.texto }}</p>
+                <p *ngIf="!b.m.texto" class="italic opacity-70">[{{ b.m.tipo }}]</p>
+
+                <div class="flex items-center justify-end gap-1 mt-0.5 text-[10px] opacity-60">
+                  <span>{{ hora(b.m.fecha) }}</span>
+                  <ng-container [ngSwitch]="estado(b.m)">
+                    <span *ngSwitchCase="'enviado'" title="Enviado">✓</span>
+                    <span *ngSwitchCase="'entregado'" title="Entregado">✓✓</span>
+                    <span *ngSwitchCase="'fallido'" class="text-error opacity-100" [title]="b.m.errorDetalle || 'Falló el envío'">⚠ falló</span>
+                  </ng-container>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+        </div>
+
+        <div class="px-3 py-2 border-t border-base-200 text-xs text-base-content/50 text-center">
+          Vista en espejo de WhatsApp — para responder usa la app.
+        </div>
+      </ng-container>
+    </section>
+    <!-- ───────── Estadísticas (placeholder) ───────── -->
+    <aside class="hidden xl:flex w-80 shrink-0 border-l border-base-200 flex-col min-h-0 overflow-y-auto">
+      <div class="p-3 border-b border-base-200 flex items-center justify-between">
+        <h2 class="font-bold">Cliente</h2>
+        <span class="badge badge-ghost badge-sm">Próximamente</span>
+      </div>
+
+      <div *ngIf="!contacto && !sinChat" class="p-6 text-sm text-base-content/50 text-center">
+        Selecciona un chat para ver las estadísticas del cliente.
+      </div>
+
+      <div *ngIf="contacto || sinChat" class="p-3 flex flex-col gap-3">
+        <div class="text-center">
+          <div class="avatar placeholder">
+            <div class="bg-neutral text-neutral-content rounded-full w-14">
+              <span class="text-lg">{{ contacto ? iniciales(contacto) : iniciales({ nombre: sinChat!.name, nombrePerfil: null }) }}</span>
+            </div>
+          </div>
+          <p class="font-semibold mt-2">{{ clienteIntranet?.name || (contacto ? titulo(contacto) : sinChat?.name) }}</p>
+          <p class="text-xs text-base-content/60">{{ contacto?.telefono || sinChat?.contact }}</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded-lg bg-base-200 p-3">
+            <p class="text-xs text-base-content/60">Cuentas activas</p>
+            <p class="text-2xl font-bold text-base-content/30">—</p>
+          </div>
+          <div class="rounded-lg bg-base-200 p-3">
+            <p class="text-xs text-base-content/60">Puntuación</p>
+            <p class="text-2xl font-bold text-base-content/30">—<span class="text-sm">/10</span></p>
+          </div>
+          <div class="rounded-lg bg-base-200 p-3">
+            <p class="text-xs text-base-content/60">Total gastado</p>
+            <p class="text-2xl font-bold text-base-content/30">$—</p>
+          </div>
+          <div class="rounded-lg bg-base-200 p-3">
+            <p class="text-xs text-base-content/60">Compras</p>
+            <p class="text-2xl font-bold text-base-content/30">—</p>
+          </div>
+        </div>
+
+        <div class="rounded-lg bg-base-200 p-3">
+          <p class="text-xs text-base-content/60 mb-2">Plataformas activas</p>
+          <div class="flex flex-col gap-2">
+            <div class="h-4 rounded bg-base-300/70 w-3/4"></div>
+            <div class="h-4 rounded bg-base-300/70 w-1/2"></div>
+            <div class="h-4 rounded bg-base-300/70 w-2/3"></div>
+          </div>
+        </div>
+
+        <div class="rounded-lg bg-base-200 p-3">
+          <p class="text-xs text-base-content/60 mb-2">Próximo vencimiento</p>
+          <div class="h-4 rounded bg-base-300/70 w-1/2"></div>
+        </div>
+
+        <div class="rounded-lg bg-base-200 p-3">
+          <p class="text-xs text-base-content/60 mb-2">Última compra</p>
+          <div class="h-4 rounded bg-base-300/70 w-2/5"></div>
+        </div>
+
+        <p class="text-xs text-base-content/40 text-center">Datos de ejemplo: aún no conectados a la intranet.</p>
+      </div>
+    </aside>
+  </div>
+</div>

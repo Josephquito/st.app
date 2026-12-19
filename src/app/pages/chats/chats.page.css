@@ -1,0 +1,15 @@
+:host {
+  display: block;
+}
+
+.chats-wrap {
+  height: calc(100dvh - 5.5rem);
+  width: 100%;
+  padding: 12px;
+}
+
+.bubble {
+  max-width: min(78%, 560px);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
