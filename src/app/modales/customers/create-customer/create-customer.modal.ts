@@ -11,7 +11,6 @@ import { FormsModule } from '@angular/forms';
 import {
   CustomersService,
   CustomerDTO,
-  CustomerSource,
 } from '../../../services/customers.service';
 import { parseApiError } from '../../../utils/error.utils';
 
@@ -33,25 +32,11 @@ export class CreateCustomerModal implements OnChanges {
 
   name = '';
   contact = '';
-  source: CustomerSource | '' = '';
-  sourceNote = '';
   notes = '';
   balance = '';
 
   suggestedName = '';
   loadingSuggestion = false;
-
-  readonly sourceOptions: { value: CustomerSource; label: string }[] = [
-    { value: 'INSTAGRAM', label: 'Instagram' },
-    { value: 'FACEBOOK', label: 'Facebook' },
-    { value: 'WHATSAPP', label: 'WhatsApp' },
-    { value: 'REFERRAL', label: 'Referido' },
-    { value: 'OTHER', label: 'Otro' },
-  ];
-
-  get needsSourceNote() {
-    return this.source === 'OTHER';
-  }
 
   async ngOnChanges() {
     if (this.open) {
@@ -69,8 +54,6 @@ export class CreateCustomerModal implements OnChanges {
     this.errorMessage = '';
     this.name = '';
     this.contact = '';
-    this.source = '';
-    this.sourceNote = '';
     this.notes = '';
     this.balance = '';
   }
@@ -89,19 +72,12 @@ export class CreateCustomerModal implements OnChanges {
       this.errorMessage = 'El contacto debe tener al menos 2 caracteres.';
       return;
     }
-    if (this.source === 'OTHER' && !this.sourceNote.trim()) {
-      this.errorMessage = 'Indica el origen cuando seleccionas "Otro".';
-      return;
-    }
-
     this.loading = true;
     this.errorMessage = '';
     try {
       const customer = await this.api.create({
         name,
         contact,
-        source: this.source || undefined,
-        sourceNote: this.needsSourceNote ? this.sourceNote.trim() : undefined,
         notes: this.notes.trim() || undefined,
         balance: this.balance.trim() || undefined,
       });

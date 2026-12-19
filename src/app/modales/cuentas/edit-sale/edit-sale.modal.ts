@@ -85,7 +85,7 @@ export class EditSaleModal implements OnChanges {
         id: customerId,
         name: customerName,
         contact: customerContact,
-        source: null,
+        origin: 'MANUAL',
       };
       this.customers = [customer];
       this.customerId = customerId;

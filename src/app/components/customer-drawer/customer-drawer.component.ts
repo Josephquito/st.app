@@ -45,7 +45,7 @@ export class CustomerDrawerComponent implements OnChanges, OnDestroy {
   errorMessage = '';
   report: CustomerHistoryReport | null = null;
 
-  saleStatusFilter: 'ACTIVE' | 'CANCELED' | '' = '';
+  saleStatusFilter: 'ACTIVE' | 'PAUSED' | 'EXPIRED' | 'CLOSED' | '' = '';
 
   // Notas
   notes = '';

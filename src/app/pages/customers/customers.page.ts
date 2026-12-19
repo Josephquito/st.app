@@ -6,7 +6,6 @@ import { AuthService } from '../../services/auth.service';
 import {
   CustomersService,
   CustomerDTO,
-  CustomerSource,
   CustomerStatusFilter,
   CustomerSortBy,
   SortOrder,
@@ -53,7 +52,6 @@ export class CustomersPage implements OnInit {
   // Filtros y orden
   search = '';
   statusFilter: CustomerStatusFilter | '' = '';
-  sourceFilter: CustomerSource | '' = '';
   sortBy: CustomerSortBy = 'name';
   sortOrder: SortOrder = 'asc';
 
@@ -82,25 +80,19 @@ export class CustomersPage implements OnInit {
     value: CustomerStatusFilter | '';
     label: string;
   }[] = [
-    { value: '', label: 'Todos los estados' },
+    { value: '', label: 'Todos' },
     { value: 'ACTIVE', label: 'Activos' },
+    { value: 'IN_REPLACEMENT', label: 'En reposición' },
+    { value: 'EXPIRED', label: 'Vencidos' },
     { value: 'INACTIVE', label: 'Inactivos' },
     { value: 'PROSPECT', label: 'Prospectos' },
-  ];
-
-  readonly sourceOptions: { value: CustomerSource | ''; label: string }[] = [
-    { value: '', label: 'Todos los orígenes' },
-    { value: 'INSTAGRAM', label: 'Instagram' },
-    { value: 'FACEBOOK', label: 'Facebook' },
-    { value: 'WHATSAPP', label: 'WhatsApp' },
-    { value: 'REFERRAL', label: 'Referido' },
-    { value: 'OTHER', label: 'Otro' },
   ];
 
   readonly sortOptions: { value: CustomerSortBy; label: string }[] = [
     { value: 'name', label: 'Por nombre' },
     { value: 'lastPurchaseAt', label: 'Última compra' },
-    { value: 'createdAt', label: 'Fecha registro' },
+    { value: 'lastContactAt', label: 'Último contacto' },
+    { value: 'createdAt', label: 'Creado en' },
     { value: 'balance', label: 'Saldo' },
   ];
 
@@ -121,7 +113,12 @@ export class CustomersPage implements OnInit {
     this.load();
   }
 
+  private loadSeq = 0;
+  /** true la primera vez (esqueleto); luego se conserva la tabla mientras recarga */
+  firstLoad = true;
+
   async load(page = 1) {
+    const seq = ++this.loadSeq;
     this.loading = true;
     this.errorMessage = '';
     this.currentPage = page;
@@ -129,19 +126,23 @@ export class CustomersPage implements OnInit {
       const res = await this.api.findAll({
         search: this.search || undefined,
         status: this.statusFilter || undefined,
-        source: this.sourceFilter || undefined,
         sortBy: this.sortBy,
         sortOrder: this.sortOrder,
         page,
         limit: this.pageSize,
       });
+      if (seq !== this.loadSeq) return; // llegó una respuesta más nueva: esta se descarta
       this.customers = res.data;
       this.total = res.meta.total;
       this.totalPages = res.meta.totalPages;
     } catch (e: any) {
+      if (seq !== this.loadSeq) return;
       this.errorMessage = parseApiError(e);
     } finally {
-      this.loading = false;
+      if (seq === this.loadSeq) {
+        this.loading = false;
+        this.firstLoad = false;
+      }
     }
   }
 
@@ -152,6 +153,76 @@ export class CustomersPage implements OnInit {
 
   onFilterChange() {
     this.load(1);
+  }
+
+  setStatus(value: CustomerStatusFilter | '') {
+    if (this.statusFilter === value) return;
+    this.statusFilter = value;
+    this.load(1);
+  }
+
+  clearSearch() {
+    this.search = '';
+    clearTimeout(this.searchTimer);
+    this.load(1);
+  }
+
+  /** Enter busca al instante, sin esperar el retardo */
+  searchNow() {
+    clearTimeout(this.searchTimer);
+    this.load(1);
+  }
+
+  get hasFilters() {
+    return !!(this.search || this.statusFilter);
+  }
+
+  clearFilters() {
+    this.search = '';
+    this.statusFilter = '';
+    clearTimeout(this.searchTimer);
+    this.load(1);
+  }
+
+  get rangeFrom() {
+    return this.total === 0 ? 0 : (this.currentPage - 1) * this.pageSize + 1;
+  }
+  get rangeTo() {
+    return Math.min(this.currentPage * this.pageSize, this.total);
+  }
+
+  readonly skeletonRows = Array.from({ length: 10 }, (_, i) => i);
+
+  /** Inicial para el avatar */
+  initial(c: CustomerDTO): string {
+    const t = (c.whatsappName || c.name || '?').trim();
+    const m = t.match(/[\p{L}\p{N}]/u);
+    return (m ? m[0] : '?').toUpperCase();
+  }
+
+  /** "hoy", "ayer", "hace 3 días", "hace 2 meses"… para ver de un vistazo qué tan reciente es */
+  ago(iso?: string | null, dateOnly = false): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const now = new Date();
+    const dayMs = 86_400_000;
+    const a = dateOnly
+      ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+      : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const b = dateOnly
+      ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const days = Math.round((b - a) / dayMs);
+    if (days <= 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    if (days < 30) return `hace ${days} días`;
+    if (days < 365) {
+      const m = Math.floor(days / 30);
+      return `hace ${m} ${m === 1 ? 'mes' : 'meses'}`;
+    }
+    const y = Math.floor(days / 365);
+    return `hace ${y} ${y === 1 ? 'año' : 'años'}`;
   }
 
   toggleSort(field: CustomerSortBy) {

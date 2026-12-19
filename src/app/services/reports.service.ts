@@ -57,7 +57,7 @@ export type StreamingSaleReportItem = {
     id: number;
     name: string;
     contact: string;
-    source?: string | null;
+    origin?: 'MANUAL' | 'BOT';
   };
   platform?: { id: number; name: string };
   account?: { id: number; email: string };

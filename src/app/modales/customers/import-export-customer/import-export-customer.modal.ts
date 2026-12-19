@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import {
   CustomersService,
   CustomerStatusFilter,
-  CustomerSource,
+  CustomerOrigin,
 } from '../../../services/customers.service';
 import { parseApiError } from '../../../utils/error.utils';
 
@@ -19,7 +19,7 @@ export class ImportExportCustomerModal {
   @Input() open = false;
   @Input() search = '';
   @Input() statusFilter: CustomerStatusFilter | '' = '';
-  @Input() sourceFilter: CustomerSource | '' = '';
+  @Input() originFilter: CustomerOrigin | '' = '';
 
   @Output() close = new EventEmitter<void>();
   @Output() imported = new EventEmitter<void>();
@@ -53,7 +53,7 @@ export class ImportExportCustomerModal {
       await this.api.exportCsv({
         search: this.search || undefined,
         status: this.statusFilter || undefined,
-        source: this.sourceFilter || undefined,
+        origin: this.originFilter || undefined,
       });
     } catch (e: any) {
       this.errorMessage = parseApiError(e);

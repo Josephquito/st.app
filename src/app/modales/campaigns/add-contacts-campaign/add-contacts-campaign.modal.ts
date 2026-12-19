@@ -137,21 +137,15 @@ export class AddContactsCampaignModal implements OnChanges {
     }
   }
 
-  sourceLabel(source: string | null): string {
-    const map: Record<string, string> = {
-      INSTAGRAM: 'Instagram',
-      FACEBOOK: 'Facebook',
-      WHATSAPP: 'WhatsApp',
-      REFERRAL: 'Referido',
-      OTHER: 'Otro',
-    };
-    return source ? (map[source] ?? source) : '—';
+  originLabel(origin: string | null | undefined): string {
+    return origin === 'BOT' ? 'Bot' : origin === 'MANUAL' ? 'Manual' : '—';
   }
 
   statusLabel(status: string | undefined): string {
     const map: Record<string, string> = {
       PROSPECT: 'Prospecto',
       ACTIVE: 'Activo',
+      EXPIRED: 'Vencido',
       INACTIVE: 'Inactivo',
     };
     return status ? (map[status] ?? status) : '—';
@@ -161,6 +155,7 @@ export class AddContactsCampaignModal implements OnChanges {
     const map: Record<string, string> = {
       PROSPECT: 'badge-ghost',
       ACTIVE: 'badge-success',
+      EXPIRED: 'badge-error',
       INACTIVE: 'badge-warning',
     };
     return status ? (map[status] ?? 'badge-ghost') : 'badge-ghost';

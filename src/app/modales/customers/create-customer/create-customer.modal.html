@@ -24,27 +24,6 @@
           placeholder="Ej: 0999999999"
         />
       </label>
-
-      <label class="form-control w-full">
-        <div class="label">
-          <span class="label-text">Origen (opcional)</span>
-        </div>
-        <select class="select select-bordered w-full" [(ngModel)]="source">
-          <option value="">— Sin origen —</option>
-          <option *ngFor="let opt of sourceOptions" [value]="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
-      </label>
-
-      <label *ngIf="needsSourceNote" class="form-control w-full">
-        <div class="label"><span class="label-text">¿Cuál origen?</span></div>
-        <input
-          class="input input-bordered w-full"
-          [(ngModel)]="sourceNote"
-          placeholder="Ej: TikTok, feria, etc."
-        />
-      </label>
     </div>
 
     <div class="modal-action">

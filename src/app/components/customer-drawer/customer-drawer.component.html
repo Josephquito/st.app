@@ -21,14 +21,20 @@
           {{ customer?.name }}
         </h2>
         <span
-          *ngIf="customer?.source && customer?.source !== 'OTHER'"
+          *ngIf="customer"
           class="badge badge-sm badge-ghost shrink-0"
-          >{{ customer!.source }}</span
+          [title]="
+            customer.legacySource
+              ? 'Origen anterior: ' + customer.legacySource + (customer.legacySourceNote ? ' (' + customer.legacySourceNote + ')' : '')
+              : ''
+          "
+          >{{ customer.origin === "BOT" ? "Bot" : "Manual" }}</span
         >
         <span
-          *ngIf="customer?.source === 'OTHER'"
-          class="badge badge-sm badge-ghost shrink-0"
-          >{{ customer!.sourceNote || "Otro" }}</span
+          *ngIf="customer?.whatsappName"
+          class="text-xs text-base-content/50 truncate"
+          title="Nombre en WhatsApp"
+          >{{ customer!.whatsappName }}</span
         >
       </div>
       <div class="flex items-center gap-1">
@@ -90,6 +96,32 @@
             : "—"
         }}
       </div>
+    </div>
+  </div>
+
+  <!-- Dinero del cliente: lo que ha transferido, consumido y devuelto -->
+  <div
+    *ngIf="report?.metrics as m"
+    class="grid grid-cols-2 sm:grid-cols-4 gap-px bg-base-200 border-b border-base-200 shrink-0 text-xs"
+  >
+    <div class="bg-base-100 px-4 py-2" title="Estimado: comprado + pagos de más que quedaron como saldo">
+      <div class="text-base-content/40">Transferido (est.)</div>
+      <div class="text-sm font-semibold tabular-nums">${{ m.estimatedTransferred | number: "1.2-2" }}</div>
+    </div>
+    <div class="bg-base-100 px-4 py-2" title="Suma de todas sus compras">
+      <div class="text-base-content/40">Comprado</div>
+      <div class="text-sm font-semibold tabular-nums">${{ m.totalPurchased | number: "1.2-2" }}</div>
+    </div>
+    <div class="bg-base-100 px-4 py-2" title="Devuelto como saldo por problemas con productos">
+      <div class="text-base-content/40">Devuelto</div>
+      <div class="text-sm font-semibold tabular-nums" [class.text-warning]="m.totalRefunded > 0">
+        ${{ m.totalRefunded | number: "1.2-2" }}
+        <span *ngIf="m.refundRate !== null" class="text-base-content/40 font-normal">({{ m.refundRate * 100 | number: "1.0-0" }}%)</span>
+      </div>
+    </div>
+    <div class="bg-base-100 px-4 py-2" title="Crédito de ventas pausadas que aún no se pasa a saldo">
+      <div class="text-base-content/40">Crédito pendiente</div>
+      <div class="text-sm font-semibold tabular-nums" [class.text-info]="m.pendingCredit > 0">${{ m.pendingCredit | number: "1.2-2" }}</div>
     </div>
   </div>
 
@@ -160,7 +192,9 @@
         >
           <option value="">Todos</option>
           <option value="ACTIVE">Activos</option>
-          <option value="CANCELED">Cancelados</option>
+          <option value="PAUSED">En reposición (pausados)</option>
+          <option value="EXPIRED">Vencidos</option>
+          <option value="CLOSED">Cerrados</option>
         </select>
       </div>
 

@@ -11,7 +11,6 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
   CustomerDTO,
-  CustomerSource,
   CustomersService,
 } from '../../../services/customers.service';
 import { parseApiError } from '../../../utils/error.utils';
@@ -36,30 +35,16 @@ export class EditCustomerModal implements OnChanges {
 
   name = '';
   contact = '';
-  source: CustomerSource | '' = '';
-  sourceNote = '';
   notes = '';
+  whatsappName = '';
   balance = '';
-
-  readonly sourceOptions: { value: CustomerSource; label: string }[] = [
-    { value: 'INSTAGRAM', label: 'Instagram' },
-    { value: 'FACEBOOK', label: 'Facebook' },
-    { value: 'WHATSAPP', label: 'WhatsApp' },
-    { value: 'REFERRAL', label: 'Referido' },
-    { value: 'OTHER', label: 'Otro' },
-  ];
-
-  get needsSourceNote() {
-    return this.source === 'OTHER';
-  }
 
   ngOnChanges() {
     if (this.open && this.customer) {
       this.name = this.customer.name ?? '';
       this.contact = this.customer.contact ?? '';
-      this.source = this.customer.source ?? '';
-      this.sourceNote = this.customer.sourceNote ?? '';
       this.notes = this.customer.notes ?? '';
+      this.whatsappName = this.customer.whatsappName ?? '';
       this.balance = this.customer.balance ?? '';
       this.loading = false;
       this.errorMessage = '';
@@ -84,20 +69,15 @@ export class EditCustomerModal implements OnChanges {
       this.errorMessage = 'El contacto debe tener al menos 2 caracteres.';
       return;
     }
-    if (this.source === 'OTHER' && !this.sourceNote.trim()) {
-      this.errorMessage = 'Indica el origen cuando seleccionas "Otro".';
-      return;
-    }
-
     this.loading = true;
     this.errorMessage = '';
     try {
       await this.api.update(this.customer.id, {
         name,
         contact,
-        source: this.source || undefined,
-        sourceNote: this.needsSourceNote ? this.sourceNote.trim() : undefined,
         notes: this.notes.trim() || undefined,
+        // vacío = borrarlo
+        whatsappName: this.whatsappName.trim(),
         balance: this.balance.trim() || undefined,
       });
       this.updated.emit();

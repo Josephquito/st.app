@@ -46,7 +46,7 @@ export type CampaignContactDTO = {
     id: number;
     name: string;
     contact: string;
-    source: string | null;
+    origin: 'MANUAL' | 'BOT';
     lastPurchaseAt: string | null;
     _count: { sales: number };
   };
