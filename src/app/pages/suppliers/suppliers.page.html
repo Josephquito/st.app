@@ -1,12 +1,11 @@
 <div class="page">
-  <!-- Header -->
   <div class="header">
     <div>
       <h1 class="title">Proveedores</h1>
       <p class="subtitle">Crear, editar y administrar proveedores.</p>
     </div>
     <button
-      class="btn btn-neutral"
+      class="btn btn-neutral btn-sm"
       (click)="openCreate()"
       [disabled]="!canCreate"
     >
@@ -14,99 +13,280 @@
     </button>
   </div>
 
+  <!-- Error general -->
   <div *ngIf="errorMessage" class="alert alert-error">
     <span>{{ errorMessage }}</span>
   </div>
 
-  <!-- Buscador -->
-  <label class="input input-bordered flex items-center gap-2">
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      class="h-4 w-4 opacity-60 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="11" cy="11" r="8"></circle>
-      <path d="m21 21-4.3-4.3"></path>
-    </svg>
-    <input
-      type="text"
-      class="grow"
-      placeholder="Buscar por nombre o contacto..."
-      [(ngModel)]="searchText"
-    />
-    <button
-      *ngIf="searchText"
-      type="button"
-      class="opacity-40 hover:opacity-100 transition-opacity"
-      (click)="searchText = ''"
-    >
-      ✕
-    </button>
-  </label>
-
   <div class="card bg-base-100 shadow-sm">
-    <div class="card-body">
-      <!-- Loading -->
-      <div *ngIf="loading" class="flex items-center gap-2">
-        <span class="loading loading-spinner loading-md"></span>
-        <span>Cargando proveedores...</span>
+    <div class="card-body p-4 gap-3">
+      <!-- Buscador + orden -->
+      <div class="flex flex-wrap items-center gap-2">
+        <label
+          class="input input-bordered input-sm flex items-center gap-2 w-full sm:w-80"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            class="h-4 w-4 opacity-50"
+          >
+            <path
+              fill-rule="evenodd"
+              d="M9 3a6 6 0 104.47 10.03l3.25 3.25a.75.75 0 101.06-1.06l-3.25-3.25A6 6 0 009 3zM4.5 9a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0z"
+              clip-rule="evenodd"
+            />
+          </svg>
+          <input
+            type="text"
+            class="grow"
+            placeholder="Buscar por nombre o contacto"
+            [(ngModel)]="search"
+            (ngModelChange)="onSearchChange()"
+            (keydown.enter)="searchNow()"
+            (keydown.escape)="clearSearch()"
+          />
+          @if (loading && search) {
+            <span class="loading loading-spinner loading-xs opacity-60"></span>
+          } @else if (search) {
+            <button
+              type="button"
+              class="opacity-50 hover:opacity-100"
+              (click)="clearSearch()"
+              aria-label="Limpiar búsqueda"
+              title="Limpiar (Esc)"
+            >
+              ✕
+            </button>
+          }
+        </label>
+
+        <span class="text-xs text-base-content/50" aria-live="polite">
+          @if (firstLoad) {
+            Cargando…
+          } @else {
+            {{ total | number }} proveedor{{ total !== 1 ? 'es' : '' }}
+          }
+        </span>
+
+        <div class="ml-auto flex items-center gap-2">
+          <select
+            class="select select-bordered select-sm"
+            [(ngModel)]="sortBy"
+            (ngModelChange)="onSortChange()"
+            aria-label="Ordenar por"
+          >
+            <option *ngFor="let opt of sortOptions" [value]="opt.value">
+              {{ opt.label }}
+            </option>
+          </select>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            (click)="sortOrder = sortOrder === 'asc' ? 'desc' : 'asc'; onSortChange()"
+            [title]="sortOrder === 'asc' ? 'Ascendente' : 'Descendente'"
+          >
+            {{ sortOrder === 'asc' ? '↑' : '↓' }}
+          </button>
+        </div>
       </div>
 
-      <!-- Tabla -->
-      <div *ngIf="!loading" class="overflow-x-auto">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Nombre</th>
+      <div
+        class="overflow-auto max-h-[70vh] rounded-lg border border-base-200"
+        [class.opacity-60]="loading && !firstLoad"
+        [class.transition-opacity]="true"
+      >
+        <table class="table table-sm w-full">
+          <thead class="sticky top-0 z-10 bg-base-200/90 backdrop-blur">
+            <tr class="text-xs uppercase tracking-wide text-base-content/60">
+              <th
+                class="cursor-pointer select-none"
+                (click)="toggleSort('name')"
+              >
+                Proveedor
+                <span *ngIf="sortBy === 'name'">{{ sortOrder === 'asc' ? '↑' : '↓' }}</span>
+              </th>
               <th>Contacto</th>
-              <th>Saldo</th>
-              <th class="text-right">Acciones</th>
+              <th
+                class="cursor-pointer select-none whitespace-nowrap"
+                (click)="toggleSort('lastPurchaseAt')"
+                title="Fecha de la compra más reciente de una cuenta a este proveedor"
+              >
+                Última compra
+                <span *ngIf="sortBy === 'lastPurchaseAt'">{{ sortOrder === 'asc' ? '↑' : '↓' }}</span>
+              </th>
+              <th
+                class="cursor-pointer select-none whitespace-nowrap text-right"
+                (click)="toggleSort('activeAccounts')"
+                title="Cuentas de este proveedor que están activas"
+              >
+                Cuentas activas
+                <span *ngIf="sortBy === 'activeAccounts'">{{ sortOrder === 'asc' ? '↑' : '↓' }}</span>
+              </th>
+              <th class="w-10"></th>
             </tr>
           </thead>
 
           <tbody>
-            <tr
-              *ngFor="let s of filteredSuppliers"
-              class="cursor-pointer"
-              [ngClass]="{ 'bg-base-200': drawerSupplier?.id === s.id }"
-              (click)="openDrawer(s)"
-            >
-              <td><div class="font-medium">{{ s.name }}</div></td>
-              <td>{{ s.contact || '—' }}</td>
-              <td>
-                <span
-                  class="font-semibold tabular-nums"
-                  [class.text-success]="(+s.balance) > 0"
-                  [class.text-error]="(+s.balance) < 0"
-                  >$ {{ s.balance }}</span
+            @if (firstLoad) {
+              @for (i of skeletonRows; track i) {
+                <tr>
+                  <td>
+                    <div class="flex items-center gap-3">
+                      <div class="skeleton h-8 w-8 rounded-full shrink-0"></div>
+                      <div class="skeleton h-4 w-32"></div>
+                    </div>
+                  </td>
+                  <td><div class="skeleton h-4 w-28"></div></td>
+                  <td><div class="skeleton h-4 w-20"></div></td>
+                  <td><div class="skeleton h-4 w-10 ml-auto"></div></td>
+                  <td></td>
+                </tr>
+              }
+            } @else {
+              @for (s of suppliers; track s.id) {
+                <tr
+                  class="hover cursor-pointer"
+                  [class.bg-base-200]="drawerSupplier?.id === s.id"
+                  (click)="openDrawer(s)"
                 >
-              </td>
-              <td class="text-right" (click)="$event.stopPropagation()">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  (click)="toggleMenu(s, $event)"
-                  aria-label="Acciones"
-                >
-                  ⋮
-                </button>
-              </td>
-            </tr>
+                  <!-- Proveedor: inicial + nombre -->
+                  <td>
+                    <div class="flex items-center gap-3">
+                      <div
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-base-200 text-xs font-semibold text-base-content/70"
+                      >
+                        {{ initial(s) }}
+                      </div>
+                      <div class="min-w-0 font-medium leading-tight truncate">
+                        {{ s.name || '(sin nombre)' }}
+                      </div>
+                    </div>
+                  </td>
 
-            <tr *ngIf="filteredSuppliers.length === 0">
-              <td colspan="4" class="text-center text-base-content/50 py-6">
-                {{ searchText ? 'No hay proveedores que coincidan con la
-                búsqueda.' : 'No hay proveedores registrados.' }}
-              </td>
-            </tr>
+                  <td class="whitespace-nowrap tabular-nums">
+                    {{ s.contact || '—' }}
+                  </td>
+
+                  <td class="whitespace-nowrap">
+                    @if (s.lastPurchaseAt) {
+                      <div
+                        class="text-sm"
+                        [title]="s.lastPurchaseAt | date: 'dd/MM/yyyy' : 'UTC'"
+                      >
+                        {{ ago(s.lastPurchaseAt) }}
+                      </div>
+                      <div class="text-xs text-base-content/40 tabular-nums">
+                        {{ s.lastPurchaseAt | date: 'dd/MM/yyyy' : 'UTC' }}
+                      </div>
+                    } @else {
+                      <span
+                        class="text-base-content/30"
+                        title="Aún no se le ha comprado ninguna cuenta"
+                        >—</span
+                      >
+                    }
+                  </td>
+
+                  <td class="text-right text-sm tabular-nums">
+                    <span
+                      [ngClass]="
+                        s.activeAccounts
+                          ? 'font-semibold'
+                          : 'text-base-content/30'
+                      "
+                      >{{ s.activeAccounts ?? 0 }}</span
+                    >
+                  </td>
+
+                  <td class="text-right" (click)="$event.stopPropagation()">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm btn-square"
+                      (click)="toggleMenu(s, $event)"
+                      aria-label="Acciones"
+                    >
+                      ⋮
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="py-14 text-center">
+                    <div class="text-base font-medium">
+                      {{ search ? 'Sin resultados' : 'Aún no hay proveedores' }}
+                    </div>
+                    <div class="mt-1 text-sm text-base-content/50">
+                      {{
+                        search
+                          ? 'Prueba con otro nombre o contacto.'
+                          : 'Crea el primero con el botón "Crear proveedor".'
+                      }}
+                    </div>
+                    @if (search) {
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline mt-4"
+                        (click)="clearSearch()"
+                      >
+                        Limpiar búsqueda
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            }
           </tbody>
         </table>
       </div>
+
+      <!-- Paginación -->
+      @if (!firstLoad && total > 0) {
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-base-content/50 tabular-nums">
+            {{ rangeFrom | number }}–{{ rangeTo | number }} de {{ total | number }}
+          </span>
+          @if (totalPages > 1) {
+            <div class="join">
+              <button
+                class="btn btn-sm join-item"
+                [disabled]="currentPage === 1 || loading"
+                (click)="goToPage(1)"
+                title="Primera"
+              >
+                «
+              </button>
+              <button
+                class="btn btn-sm join-item"
+                [disabled]="currentPage === 1 || loading"
+                (click)="goToPage(currentPage - 1)"
+              >
+                ‹
+              </button>
+              <span
+                class="btn btn-sm join-item no-animation pointer-events-none tabular-nums"
+              >
+                {{ currentPage }} / {{ totalPages | number }}
+              </span>
+              <button
+                class="btn btn-sm join-item"
+                [disabled]="currentPage === totalPages || loading"
+                (click)="goToPage(currentPage + 1)"
+              >
+                ›
+              </button>
+              <button
+                class="btn btn-sm join-item"
+                [disabled]="currentPage === totalPages || loading"
+                (click)="goToPage(totalPages)"
+                title="Última"
+              >
+                »
+              </button>
+            </div>
+          }
+        </div>
+      }
     </div>
   </div>
 
@@ -123,36 +303,17 @@
     "
     (click)="$event.stopPropagation()"
   >
-    <div
-      class="bg-base-100 shadow-lg rounded-xl border border-base-200 w-48 py-1 overflow-hidden"
-    >
-      <ul class="px-1">
+    <div class="bg-base-100 shadow rounded-box w-48 border border-base-200">
+      <ul class="menu p-2">
         <li *ngIf="canUpdate">
-          <button
-            type="button"
-            class="w-full text-left px-3 py-2 rounded-lg text-sm hover:bg-base-200 transition-colors"
-            (click)="openEdit(menuSupplier!); closeMenu()"
-          >
+          <button type="button" (click)="openEdit(menuSupplier!); closeMenu()">
             Editar
           </button>
         </li>
-        <li *ngIf="canUpdate">
-          <button
-            type="button"
-            class="w-full text-left px-3 py-2 rounded-lg text-sm hover:bg-base-200 transition-colors"
-            (click)="openBalance(menuSupplier!); closeMenu()"
-          >
-            Ajustar saldo
-          </button>
-        </li>
-        <div
-          *ngIf="canDelete && canUpdate"
-          class="my-1 mx-2 h-px bg-base-200"
-        ></div>
         <li *ngIf="canDelete">
           <button
             type="button"
-            class="w-full text-left px-3 py-2 rounded-lg text-sm hover:bg-error/10 text-error transition-colors"
+            class="text-error"
             (click)="confirmDelete(menuSupplier!); closeMenu()"
           >
             Eliminar
@@ -168,7 +329,6 @@
     [supplier]="drawerSupplier"
     (close)="closeDrawer()"
     (edit)="openEdit($event)"
-    (adjustBalance)="openBalance($event)"
     (delete)="confirmDelete($event)"
     (notesUpdated)="onNotesUpdated($event.notes, $event.supplierId)"
   />
@@ -194,11 +354,5 @@
     [loading]="loadingDelete"
     (confirm)="onDeleteConfirm()"
     (cancel)="closeAll()"
-  />
-  <app-adjust-balance-modal
-    [open]="balanceOpen"
-    [supplier]="selected"
-    (close)="closeAll()"
-    (updated)="onBalanceUpdated()"
   />
 </div>

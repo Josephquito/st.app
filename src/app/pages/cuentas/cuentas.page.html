@@ -21,31 +21,43 @@
       <h1 class="title">Cuentas</h1>
       <p class="text-sm opacity-70">
         Mostrando: <b>{{ activePlatformId ? '1 plataforma' : 'todas' }}</b> ·
-        Cuentas: <b>{{ filteredAccounts.length }}</b>
+        Cuentas: <b>{{ total | number }}</b>
       </p>
     </div>
-    <button
-      class="btn btn-neutral"
-      (click)="openCreateAccount()"
-      [disabled]="!canAccountsCreate"
-    >
-      + Cuenta
-    </button>
+    <div class="flex items-center gap-2">
+      <a routerLink="/accounts/graveyard" class="btn btn-ghost btn-sm">
+        Cementerio
+      </a>
+      <button
+        class="btn btn-neutral"
+        (click)="openCreateAccount()"
+        [disabled]="!canAccountsCreate"
+      >
+        + Cuenta
+      </button>
+    </div>
   </div>
 
   <app-accounts-table
-    [accounts]="filteredAccounts"
+    [accounts]="accounts"
     [loading]="loading"
+    [firstLoad]="firstLoad"
+    [total]="total"
+    [currentPage]="currentPage"
+    [totalPages]="totalPages"
+    [pageSize]="pageSize"
     [canUpdate]="canAccountsUpdate"
     [canDelete]="canAccountsDelete"
     [labels]="labels"
+    (queryChange)="onQueryChange($event)"
+    (pageChange)="onPageChange($event)"
     (viewAccount)="onViewAccount($event)"
     (editAccount)="onEditAccount($event)"
     (renewAccount)="onRenewAccount($event)"
     (replaceAccount)="onReplaceAccount($event)"
     (changePassword)="onChangePassword($event)"
     (deleteAccount)="onDeleteAccount($event)"
-    (refreshAccounts)="load()"
+    (refreshAccounts)="refreshAccount($event)"
   />
 
   <!-- Modales plataformas -->
@@ -79,30 +91,28 @@
     [account]="selectedAccount"
     [platforms]="platforms"
     (close)="closeAll()"
-    (updated)="onAccountChanged()"
+    (updated)="onAccountEdited($event)"
   />
   <app-account-drawer
     [open]="viewAccountOpen"
     [account]="selectedAccount"
     [canSell]="canSalesCreate"
-    [allAccounts]="filteredAccounts"
+    [allAccounts]="targetAccounts"
     (close)="closeAll()"
     (changed)="onAccountChanged()"
-    (saleCreated)="load()"
-    (changed)="onAccountChanged()"
+    (saleCreated)="refreshAccount(selectedAccount?.id)"
   />
   <app-renew-account-modal
     [open]="renewAccountOpen"
     [account]="selectedAccount"
     (close)="renewAccountOpen = false; selectedAccount = null"
-    (renewed)="onAccountRenewed()"
+    (renewed)="onAccountRenewed($event)"
   />
   <app-replace-account-modal
     [open]="replaceAccountOpen"
     [account]="selectedAccount"
-    [accounts]="accounts"
     (close)="replaceAccountOpen = false; selectedAccount = null"
-    (replaced)="onAccountReplaced()"
+    (replaced)="onAccountReplaced($event)"
   />
   <app-change-password-modal
     [open]="changePasswordOpen"

@@ -12,6 +12,8 @@ import { FormsModule } from '@angular/forms';
 import {
   StreamingAccountsService,
   StreamingAccountDTO,
+  UpdateStreamingAccountDto,
+  AccountPurchase,
 } from '../../../services/streaming-accounts.service';
 import {
   SuppliersService,
@@ -44,13 +46,26 @@ export class EditAccountModal implements OnChanges {
   @Input() platforms: StreamingPlatformDTO[] = [];
 
   @Output() close = new EventEmitter<void>();
-  @Output() updated = new EventEmitter<void>();
+  /** Con la cuenta ya actualizada (editar datos), o sin valor (se corrigió el costo: refrescar la fila) */
+  @Output() updated = new EventEmitter<StreamingAccountDTO | void>();
 
   loading = false;
   errorMessage = '';
 
+  /** Proveedores en memoria entre aperturas: el modal no espera a la red para mostrarse */
+  private static suppliersCache: SupplierDTO[] | null = null;
   suppliers: SupplierDTO[] = [];
   suppliersLoading = false;
+  private supplierTouched = false;
+  private wasOpen = false;
+  /** Valores con los que se abrió el modal: al guardar solo se envía lo que cambió */
+  private orig = {
+    supplierId: null as number | null,
+    email: '',
+    password: '',
+    notes: '',
+    purchaseDate: '',
+  };
 
   platformId: number | null = null;
   supplierId: number | null = null;
@@ -71,6 +86,14 @@ export class EditAccountModal implements OnChanges {
   periodMonths: 1 | 3 | 6 | 12 | null = null;
   periodDays: number | null = null;
 
+  /**
+   * Cuenta con renovaciones: "Editar" cambia la compra VIGENTE (la que cubre hoy), no siempre la inicial.
+   * Se pide en segundo plano al abrir; sin renovaciones no cambia nada.
+   */
+  segment: AccountPurchase | null = null;
+  hasRenewals = false;
+  private datesTouched = false;
+
   correctCostValue = '';
   loadingCorrectCost = false;
   correctCostError = '';
@@ -79,16 +102,18 @@ export class EditAccountModal implements OnChanges {
   // =========================
   // Lifecycle
   // =========================
-  async ngOnChanges() {
+  ngOnChanges() {
     this.errorMessage = '';
-    if (this.open) {
-      this.suppliersLoading = true;
-      await this.loadSuppliers();
-    }
-    if (this.open && this.account) {
+    // Solo al abrir: los datos salen de la fila que ya tiene la tabla (sin esperar a la red)
+    if (this.open && this.account && !this.wasOpen) {
+      this.supplierTouched = false;
+      this.suppliers = EditAccountModal.suppliersCache ?? [];
       this.hydrateFromAccount(this.account);
       this.refreshSupplierMatches();
+      void this.loadSuppliers(); // en segundo plano, solo alimenta el buscador
+      void this.loadCurrentPurchase(this.account.id);
     }
+    this.wasOpen = this.open;
   }
 
   private hydrateFromAccount(a: StreamingAccountDTO) {
@@ -102,35 +127,90 @@ export class EditAccountModal implements OnChanges {
     this.status = ((a as any)?.status ?? 'ACTIVE') as any;
     this.periodMonths = null;
     this.periodDays = null;
+    this.segment = null;
+    this.hasRenewals = false;
+    this.datesTouched = false;
 
     if (this.supplierId) {
-      this.supplierQuery = this.getSupplierLabelById(this.supplierId);
+      this.supplierQuery =
+        this.getSupplierLabelById(this.supplierId) ||
+        (a as any)?.supplier?.name ||
+        '';
     } else {
       this.supplierQuery = '';
     }
 
     if (!this.purchaseDate) this.purchaseDate = todayISO();
 
+    this.orig = {
+      supplierId: this.supplierId,
+      email: this.email,
+      password: this.password,
+      notes: this.notes.trim(),
+      purchaseDate: this.purchaseDate,
+    };
+
     this.correctCostValue = '';
     this.correctCostError = '';
     this.correctCostSuccess = false;
+  }
+
+  /** Si la cuenta tiene renovaciones, los campos de fecha pasan a ser los de la compra vigente */
+  private async loadCurrentPurchase(accountId: number) {
+    try {
+      const list = await this.api.purchases(accountId);
+      if (!this.open || this.account?.id !== accountId || list.length < 2)
+        return;
+      const cur = list.find((p) => p.current) ?? list[0];
+      this.hasRenewals = true;
+      this.segment = cur;
+      if (this.datesTouched) return; // ya empezaron a escribir: no se les pisa
+      this.purchaseDate = this.toDateInput(cur.purchaseDate);
+      this.orig.purchaseDate = this.purchaseDate;
+      this.cutoffDate = this.toDateInput(cur.periodEnd);
+    } catch {
+      /* se queda con los datos de la fila */
+    }
+  }
+
+  /** Días que se conservan si solo cambian la fecha: los de la compra vigente */
+  private get baseDays(): number | null {
+    return this.segment?.durationDays ?? this.account?.durationDays ?? null;
+  }
+
+  /** Dónde arranca el período: en una renovación, no antes del corte que ya tenía la cuenta */
+  private startFor(purchaseISO: string): Date | null {
+    const p = parseISODate(purchaseISO);
+    const prev = this.segment?.previousCutoff
+      ? parseISODate(this.toDateInput(this.segment.previousCutoff))
+      : null;
+    if (p && prev && this.segment?.kind === 'RENEWAL')
+      return p > prev ? p : prev;
+    return p;
   }
 
   // =========================
   // Suppliers
   // =========================
   async loadSuppliers() {
-    this.suppliersLoading = true;
+    this.suppliersLoading = !EditAccountModal.suppliersCache;
     try {
-      this.suppliers = await this.suppliersApi.findAll();
+      this.suppliers = await this.suppliersApi.options();
+      EditAccountModal.suppliersCache = this.suppliers;
+      // el nombre completo (con contacto) reemplaza al provisional, si no lo están tocando
+      if (this.open && this.supplierId && !this.supplierTouched)
+        this.supplierQuery =
+          this.getSupplierLabelById(this.supplierId) || this.supplierQuery;
+      this.refreshSupplierMatches();
     } catch {
-      this.suppliers = [];
+      /* se queda con lo que había */
     } finally {
       this.suppliersLoading = false;
     }
   }
 
   onSupplierQueryChange() {
+    this.supplierTouched = true;
     this.supplierDropdownOpen = true;
     this.refreshSupplierMatches();
     const q = this.supplierQuery.trim().toLowerCase();
@@ -157,6 +237,7 @@ export class EditAccountModal implements OnChanges {
   }
 
   selectSupplier(s: SupplierDTO) {
+    this.supplierTouched = true;
     this.supplierId = s.id;
     this.supplierQuery = this.getSupplierLabel(s);
     this.supplierDropdownOpen = false;
@@ -233,7 +314,7 @@ export class EditAccountModal implements OnChanges {
       });
       this.correctCostSuccess = true;
       this.correctCostValue = '';
-      this.updated.emit();
+      this.updated.emit(); // sin cuenta: la página refresca la fila
     } catch (e: any) {
       this.correctCostError = parseApiError(e);
     } finally {
@@ -271,7 +352,8 @@ export class EditAccountModal implements OnChanges {
   }
 
   private recalcCutoffDate() {
-    const base = parseISODate(this.purchaseDate);
+    this.datesTouched = true;
+    const base = this.startFor(this.purchaseDate);
     if (!base) {
       this.cutoffDate = '';
       return;
@@ -286,30 +368,10 @@ export class EditAccountModal implements OnChanges {
       this.cutoffDate = toISODate(end);
       return;
     }
-    // Si no hay período nuevo, recalcula con durationDays actual de la cuenta
-    if (this.account?.durationDays) {
-      this.cutoffDate = toISODate(addDays(base, this.account.durationDays));
+    // Si no hay período nuevo, recalcula con los días de la compra vigente
+    if (this.baseDays) {
+      this.cutoffDate = toISODate(addDays(base, this.baseDays));
     }
-  }
-
-  private getEffectiveDurationDays(): number {
-    // Si el usuario seleccionó días explícitos
-    const days = Number(this.periodDays);
-    if (Number.isFinite(days) && days >= 1) return days;
-
-    // Si el usuario seleccionó meses
-    if (this.periodMonths !== null) {
-      const base = parseISODate(this.purchaseDate);
-      if (!base) return 0;
-      const end = addMonths(base, this.periodMonths);
-      return Math.max(
-        1,
-        Math.ceil((end.getTime() - base.getTime()) / (1000 * 60 * 60 * 24)),
-      );
-    }
-
-    // Si no cambió el período, usar el de la cuenta actual
-    return this.account?.durationDays ?? 0;
   }
 
   // =========================
@@ -344,23 +406,40 @@ export class EditAccountModal implements OnChanges {
       return;
     }
 
-    const effectiveDurationDays = this.getEffectiveDurationDays();
-    if (!effectiveDurationDays || effectiveDurationDays < 1) {
-      this.errorMessage = 'Duración inválida.';
+    // Solo lo que cambió (lo común, sin tocar fechas, es mucho más rápido en el servidor)
+    const dto: UpdateStreamingAccountDto = {};
+    if (this.supplierId !== this.orig.supplierId)
+      dto.supplierId = this.supplierId;
+    if (this.email.trim() !== this.orig.email) dto.email = this.email.trim();
+    if (this.password !== this.orig.password) {
+      if (!this.password) {
+        this.errorMessage = 'La clave no puede quedar vacía.';
+        return;
+      }
+      dto.password = this.password;
+    }
+    if (this.notes.trim() !== this.orig.notes)
+      dto.notes = this.notes.trim() ? this.notes.trim() : null;
+    if (this.purchaseDate !== this.orig.purchaseDate)
+      dto.purchaseDate = this.purchaseDate;
+    // período: meses de calendario o días exactos (el corte lo calcula el back); sin período nuevo
+    // y con otra fecha de compra se conservan los mismos días
+    if (this.periodMonths !== null) dto.periodMonths = this.periodMonths;
+    else if (
+      Number.isFinite(Number(this.periodDays)) &&
+      Number(this.periodDays) >= 1
+    )
+      dto.durationDays = Math.floor(Number(this.periodDays));
+
+    if (Object.keys(dto).length === 0) {
+      this.onClose(); // nada cambió: no hay nada que enviar
       return;
     }
 
     this.loading = true;
     try {
-      await this.api.update(this.account.id, {
-        supplierId: this.supplierId,
-        email: this.email.trim(),
-        password: this.password,
-        purchaseDate: this.purchaseDate,
-        durationDays: effectiveDurationDays,
-        notes: this.notes?.trim() ? this.notes.trim() : null,
-      });
-      this.updated.emit();
+      const fresh = await this.api.update(this.account.id, dto);
+      this.updated.emit(fresh);
       this.onClose();
     } catch (e: any) {
       this.errorMessage = parseApiError(e);
@@ -370,7 +449,8 @@ export class EditAccountModal implements OnChanges {
   }
 
   onPurchaseDateChange() {
-    const base = parseISODate(this.purchaseDate);
+    this.datesTouched = true;
+    const base = this.startFor(this.purchaseDate);
     if (!base) return;
 
     // Si el usuario seleccionó un período explícito, recalcula con ese
@@ -379,9 +459,9 @@ export class EditAccountModal implements OnChanges {
       return;
     }
 
-    // Si no hay período, recalcula con los durationDays actuales de la cuenta
-    if (this.account?.durationDays) {
-      this.cutoffDate = toISODate(addDays(base, this.account.durationDays));
+    // Si no hay período, recalcula con los días de la compra vigente
+    if (this.baseDays) {
+      this.cutoffDate = toISODate(addDays(base, this.baseDays));
     }
   }
 

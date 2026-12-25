@@ -32,45 +32,53 @@
     </button>
   </div>
 
-  <!-- Stats -->
+  <!-- Resumen de compras (se calcula desde las cuentas asignadas) -->
   <div
-    class="grid grid-cols-2 divide-x divide-base-200 border-b border-base-200 shrink-0"
+    class="grid grid-cols-2 border-b border-base-200 shrink-0 [&>div]:px-5 [&>div]:py-3 [&>div:nth-child(odd)]:border-r [&>div:nth-child(odd)]:border-base-200 [&>div:nth-child(n+3)]:border-t [&>div:nth-child(n+3)]:border-base-200"
   >
-    <div class="px-5 py-3">
-      <div class="text-xs text-base-content/40 mb-0.5">Saldo</div>
-      <div class="flex items-center gap-1.5">
-        <span
-          class="text-sm font-semibold tabular-nums"
-          [class.text-success]="+supplier?.balance! > 0"
-          [class.text-error]="+supplier?.balance! < 0"
-          >$ {{ supplier?.balance }}</span
-        >
-        <button
-          *ngIf="canUpdate"
-          type="button"
-          class="btn btn-ghost btn-xs btn-circle opacity-40 hover:opacity-100"
-          (click)="adjustBalance.emit(supplier!)"
-          title="Ajustar saldo"
-        >
-          <svg
-            class="w-3 h-3"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"
-            />
-          </svg>
-        </button>
+    <div>
+      <div class="text-xs text-base-content/40 mb-0.5">Primera compra</div>
+      <div class="text-sm font-semibold tabular-nums">
+        {{ supplier?.firstPurchaseAt ? (supplier!.firstPurchaseAt | date: "dd/MM/yyyy" : "UTC") : "—" }}
+      </div>
+      <div
+        *ngIf="supplier?.firstPurchaseAt"
+        class="text-xs text-base-content/40"
+      >
+        {{ ago(supplier!.firstPurchaseAt) }}
       </div>
     </div>
-    <div class="px-5 py-3">
+    <div>
+      <div class="text-xs text-base-content/40 mb-0.5">Última compra</div>
+      <div class="text-sm font-semibold tabular-nums">
+        {{ supplier?.lastPurchaseAt ? (supplier!.lastPurchaseAt | date: "dd/MM/yyyy" : "UTC") : "—" }}
+      </div>
+      <div
+        *ngIf="supplier?.lastPurchaseAt"
+        class="text-xs text-base-content/40"
+      >
+        {{ ago(supplier!.lastPurchaseAt) }}
+      </div>
+    </div>
+    <div>
       <div class="text-xs text-base-content/40 mb-0.5">Cuentas activas</div>
-      <div class="text-sm font-semibold">{{ activeAccounts.length }}</div>
+      <div class="text-sm font-semibold tabular-nums">
+        {{ supplier?.activeAccounts ?? activeAccounts.length }}
+        <span class="font-normal text-base-content/40"
+          >de {{ supplier?.totalAccounts ?? accounts.length }}</span
+        >
+      </div>
+    </div>
+    <div>
+      <div
+        class="text-xs text-base-content/40 mb-0.5"
+        title="Suma del costo de todas las cuentas asignadas a este proveedor"
+      >
+        Total comprado
+      </div>
+      <div class="text-sm font-semibold tabular-nums">
+        $ {{ supplier?.totalPurchased ?? "0" | number: "1.2-2" }}
+      </div>
     </div>
   </div>
 

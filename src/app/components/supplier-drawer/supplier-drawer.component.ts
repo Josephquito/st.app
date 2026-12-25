@@ -16,7 +16,7 @@ import {
 } from '../../services/suppliers.service';
 import { AuthService } from '../../services/auth.service';
 import { parseApiError } from '../../utils/error.utils';
-import { parseISODate, todayISO } from '../../utils/date.utils';
+import { agoLabel, parseISODate, todayISO } from '../../utils/date.utils';
 import { AlertPipe, StatusPipe } from '../../pipes/status.pipe';
 import { ToastService } from '../toast/toast.service';
 
@@ -46,7 +46,6 @@ export class SupplierDrawerComponent implements OnChanges, OnDestroy {
 
   @Output() close = new EventEmitter<void>();
   @Output() edit = new EventEmitter<SupplierDTO>();
-  @Output() adjustBalance = new EventEmitter<SupplierDTO>();
   @Output() delete = new EventEmitter<SupplierDTO>();
   @Output() notesUpdated = new EventEmitter<{
     notes: string;
@@ -150,6 +149,11 @@ export class SupplierDrawerComponent implements OnChanges, OnDestroy {
     this.notesSaved = false;
     this.notesError = '';
     this.close.emit();
+  }
+
+  /** "hoy", "ayer", "hace 3 meses"… para una fecha sin hora */
+  ago(iso?: string | null): string {
+    return agoLabel(iso, true);
   }
 
   daysRemaining(date?: string | null): number | null {

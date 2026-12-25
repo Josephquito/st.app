@@ -12,20 +12,8 @@
       <span>{{ errorMessage }}</span>
     </div>
 
-    <!-- Loading -->
-    <div
-      *ngIf="suppliersLoading"
-      class="flex items-center justify-center gap-3 py-12 text-base-content/40"
-    >
-      <span class="loading loading-spinner loading-md"></span>
-      <span class="text-sm">Cargando datos...</span>
-    </div>
-
     <!-- Contenido -->
-    <div
-      *ngIf="!suppliersLoading"
-      class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3"
-    >
+    <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
       <!-- Proveedor -->
       <div class="form-control relative">
         <div class="label"><span class="label-text">Proveedor</span></div>
@@ -97,9 +85,31 @@
         <input class="input input-bordered" [(ngModel)]="password" />
       </label>
 
+      <!-- Cuenta con renovaciones: se edita la compra vigente -->
+      <div
+        *ngIf="hasRenewals && segment"
+        class="alert alert-info py-2 text-sm md:col-span-2"
+      >
+        <span>
+          Esta cuenta tiene renovaciones. Aquí editas la compra vigente:
+          <b
+            >{{ segment.kind === 'INITIAL' ? 'compra inicial' : 'renovación'
+            }}</b
+          >
+          ({{ segment.periodStart.split('T')[0] }} → {{
+          segment.periodEnd.split('T')[0] }}). Las renovaciones posteriores se
+          recorren solas.
+        </span>
+      </div>
+
       <!-- Fecha compra -->
       <label class="form-control">
-        <div class="label"><span class="label-text">Fecha compra</span></div>
+        <div class="label">
+          <span class="label-text"
+            >{{ hasRenewals ? 'Fecha de compra (vigente)' : 'Fecha compra'
+            }}</span
+          >
+        </div>
         <input
           class="input input-bordered"
           type="date"
@@ -134,7 +144,8 @@
         </div>
         <div class="label">
           <span class="label-text-alt opacity-70">
-            Fecha de corte: <b>{{ cutoffDate || '—' }}</b>
+            {{ hasRenewals ? 'Esta compra termina' : 'Fecha de corte' }}:
+            <b>{{ cutoffDate || '—' }}</b>
           </span>
         </div>
       </div>

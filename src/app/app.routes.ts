@@ -50,6 +50,15 @@ export const routes: Routes = [
       import('./pages/cuentas/cuentas.page').then((m) => m.CuentasPage),
   },
   {
+    path: 'accounts/graveyard',
+    canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
+    data: { permissions: ['STREAMING_ACCOUNTS:READ'] },
+    loadComponent: () =>
+      import('./pages/cementerio/cementerio.page').then(
+        (m) => m.CementerioPage,
+      ),
+  },
+  {
     path: 'profiles',
     canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
     data: { permissions: ['STREAMING_ACCOUNTS:READ'] },
@@ -75,22 +84,6 @@ export const routes: Routes = [
 
   // Rutas CON empresa — solo Admin
   {
-    path: 'campaigns',
-    canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
-    data: { permissions: ['CUSTOMERS:READ'] },
-    loadComponent: () =>
-      import('./pages/campaigns/campaigns.page').then((m) => m.CampaignsPage),
-  },
-  {
-    path: 'campaigns/:id',
-    canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
-    data: { permissions: ['CUSTOMERS:READ'] },
-    loadComponent: () =>
-      import('./pages/campaign-detail/campaign-detail.page').then(
-        (m) => m.CampaignDetailPage,
-      ),
-  },
-  {
     path: 'reportes',
     canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
     data: { permissions: ['STREAMING_SALES:READ'] },
@@ -106,7 +99,6 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/kardex/kardex.page').then((m) => m.KardexPage),
   },
-
   // Chats: espejo de solo lectura de WhatsApp
   {
     path: 'chats',
@@ -152,15 +144,5 @@ export const routes: Routes = [
       },
     ],
   },
-  {
-    path: 'settings/import-accounts',
-    canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
-    data: { permissions: ['STREAMING_ACCOUNTS:CREATE'] },
-    loadComponent: () =>
-      import('./pages/import-accounts/import-accounts.page').then(
-        (m) => m.ImportAccountsPage,
-      ),
-  },
-
   { path: '**', redirectTo: 'companies' },
 ];

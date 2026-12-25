@@ -12,6 +12,7 @@ import {
   StreamingAccountsService,
   StreamingAccountDTO,
   AccountProfileDTO,
+  AccountPurchase,
 } from '../../services/streaming-accounts.service';
 import {
   StreamingSalesService,
@@ -20,6 +21,7 @@ import {
 import { parseApiError } from '../../utils/error.utils';
 import { CreateSaleModal } from '../../modales/cuentas/create-sale/create-sale.modal';
 import { EditSaleModal } from '../../modales/cuentas/edit-sale/edit-sale.modal';
+import { RenewAccountModal } from '../../modales/cuentas/renew-account/renew-account.modal';
 import { RenewSaleModal } from '../../modales/cuentas/renew-sale/renew-sale.modal';
 import { ConfirmActionModal } from '../../modales/confirmacion/confirm-action/confirm-action.modal';
 import { AlertPipe, StatusPipe } from '../../pipes/status.pipe';
@@ -42,6 +44,7 @@ import { TransferSaleModal } from '../../modales/cuentas/transfer-sale/transfer-
     CreateSaleModal,
     EditSaleModal,
     RenewSaleModal,
+    RenewAccountModal,
     ConfirmActionModal,
     StatusPipe,
     AlertPipe,
@@ -110,6 +113,73 @@ export class AccountDrawerComponent implements OnChanges {
     }
     if (!this.open) {
       this.closeAllInner();
+      this.purchasesOpen = false;
+      this.purchases = null;
+    }
+  }
+
+  // =========================
+  // Compras y renovaciones (trazabilidad): se piden solo al desplegar la sección
+  // =========================
+  purchases: AccountPurchase[] | null = null;
+  purchasesOpen = false;
+  purchasesLoading = false;
+  purchasesError = '';
+  readonly fmtDate = formatDisplay;
+
+  async togglePurchases() {
+    this.purchasesOpen = !this.purchasesOpen;
+    if (this.purchasesOpen && !this.purchases) await this.loadPurchases();
+  }
+
+  private async loadPurchases() {
+    if (!this.account) return;
+    this.purchasesLoading = true;
+    this.purchasesError = '';
+    try {
+      this.purchases = await this.accountsApi.purchases(this.account.id);
+    } catch (e: any) {
+      this.purchasesError = parseApiError(e);
+    } finally {
+      this.purchasesLoading = false;
+    }
+  }
+
+  // Corregir / deshacer la ÚLTIMA renovación (se pusieron mal los días o el costo)
+  renewalToEdit: AccountPurchase | null = null;
+  correctRenewalOpen = false;
+  renewalToUndo: AccountPurchase | null = null;
+  undoLoading = false;
+
+  onCorrectRenewal(p: AccountPurchase) {
+    this.renewalToEdit = p;
+    this.correctRenewalOpen = true;
+  }
+
+  async onRenewalCorrected(fresh: StreamingAccountDTO) {
+    this.correctRenewalOpen = false;
+    this.renewalToEdit = null;
+    this.account = fresh;
+    await this.loadPurchases();
+    this.changed.emit();
+  }
+
+  async confirmUndoRenewal() {
+    if (!this.account || !this.renewalToUndo?.id) return;
+    this.undoLoading = true;
+    try {
+      this.account = await this.accountsApi.undoRenewal(
+        this.account.id,
+        this.renewalToUndo.id,
+      );
+      this.renewalToUndo = null;
+      await this.loadPurchases();
+      this.changed.emit();
+    } catch (e: any) {
+      this.renewalToUndo = null;
+      this.toast.error(parseApiError(e));
+    } finally {
+      this.undoLoading = false;
     }
   }
 

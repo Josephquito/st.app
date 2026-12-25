@@ -86,3 +86,34 @@ export function formatDisplay(dateStr: string | null | undefined): string {
   if (!d) return '—';
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
+
+/**
+ * "hoy", "ayer", "hace 3 días", "hace 2 meses"… para ver de un vistazo qué tan reciente es.
+ * `dateOnly = true` para fechas SIN hora (día de calendario guardado como 00:00 UTC, ej. última
+ * compra): se comparan contra el día de calendario LOCAL de hoy. Con hora (ej. último contacto)
+ * se compara el día local de ambas.
+ */
+export function agoLabel(iso?: string | null, dateOnly = false): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date();
+  const dayMs = 86_400_000;
+  const a = dateOnly
+    ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  // De noche en Ecuador, UTC ya es el día siguiente: "hoy" es el día LOCAL, no el de UTC.
+  const b = dateOnly
+    ? Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const days = Math.round((b - a) / dayMs);
+  if (days <= 0) return 'hoy';
+  if (days === 1) return 'ayer';
+  if (days < 30) return `hace ${days} días`;
+  if (days < 365) {
+    const m = Math.floor(days / 30);
+    return `hace ${m} ${m === 1 ? 'mes' : 'meses'}`;
+  }
+  const y = Math.floor(days / 365);
+  return `hace ${y} ${y === 1 ? 'año' : 'años'}`;
+}

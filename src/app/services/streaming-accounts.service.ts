@@ -1,14 +1,49 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StreamingSaleDTO } from './streaming-sales.service';
 
+export type GraveyardAccountDTO = {
+  id: number;
+  email: string;
+  platformId: number;
+  platformName: string;
+  supplierId: number;
+  supplierName: string;
+  profilesTotal: number;
+  durationDays: number;
+  purchaseDate: string;
+  cutoffDate: string;
+  totalCost: string;
+  notes: string | null;
+  createdAt: string;
+  /** Momento de la baja (última modificación de la cuenta eliminada) */
+  deletedAt: string;
+  renewals: number;
+  sales: number;
+  reactivations: number;
+};
+
+export type GraveyardDTO = {
+  page: number;
+  limit: number;
+  total: number;
+  byPlatform: { platformId: number; name: string; count: number }[];
+  items: GraveyardAccountDTO[];
+};
+
+export type GraveyardQuery = {
+  search?: string;
+  platformId?: number | null;
+  supplierId?: number | null;
+  deletedFrom?: string;
+  deletedTo?: string;
+  page?: number;
+};
+
 export type StreamingAccountStatus =
-  | 'ACTIVE'
-  | 'INACTIVE'
-  | 'EXPIRED'
-  | 'DELETED';
+  'ACTIVE' | 'INACTIVE' | 'EXPIRED' | 'DELETED';
 export type ProfileStatus = 'AVAILABLE' | 'SOLD' | 'BLOCKED';
 
 export type SupplierDTO = { id: number; name: string; contact: string };
@@ -27,7 +62,11 @@ export type AccountProfileDTO = {
   status: ProfileStatus;
   labelId?: number | null;
   label?: ProfileLabelDTO | null;
-  sales?: { cutoffDate: string; status: 'ACTIVE' | 'PAUSED' | 'EXPIRED' }[]; // ← agrega EXPIRED
+  sales?: {
+    id?: number;
+    cutoffDate: string;
+    status: 'ACTIVE' | 'PAUSED' | 'EXPIRED';
+  }[];
   createdAt?: string;
   updatedAt?: string;
 };
@@ -53,15 +92,46 @@ export type StreamingAccountDTO = {
   profiles?: AccountProfileDTO[];
 };
 
+// ── Lista paginada (tabla de cuentas) ──
+/** Filtro de la cuenta (selección única): activas (no vencidas), vence hoy, 1-3 días, vencidas, inactivas */
+export type AccountFilter =
+  'ACTIVE' | 'TODAY' | '1_3_DAYS' | 'EXPIRED' | 'INACTIVE';
+export type ProfileAlert =
+  'AVAILABLE' | 'PAUSED' | 'EXPIRED' | 'TODAY' | '1_3_DAYS';
+
+export type AccountListQuery = {
+  search?: string;
+  platformId?: number;
+  account?: AccountFilter;
+  profileAlert?: ProfileAlert;
+  labelId?: number;
+  page?: number;
+  limit?: number;
+};
+
+export type AccountPage = {
+  data: StreamingAccountDTO[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+};
+
 export type CreateStreamingAccountDto = {
   platformId: number;
   supplierId: number;
   email: string;
   password: string;
   profilesTotal: number;
-  durationDays: number;
+  /** Meses de calendario (16-feb + 1 mes = 16-mar). Mandar este O `durationDays`, no los dos. */
+  periodMonths?: number;
+  /** Días exactos (30, 180, 35…). El back calcula la fecha de corte. */
+  durationDays?: number;
   purchaseDate: string;
-  cutoffDate: string;
   totalCost: string;
   notes?: string;
 };
@@ -71,34 +141,46 @@ export type UpdateStreamingAccountDto = {
   supplierId?: number;
   email?: string;
   password?: string;
-  durationDays?: number;
   purchaseDate?: string;
+  /** Meses de calendario O días exactos (solo uno); el corte lo calcula el back */
+  periodMonths?: number;
+  durationDays?: number;
   notes?: string | null;
 };
 
+/** Renovar = una compra más de la misma cuenta. El corte lo calcula el back (corte actual + período). */
 export type RenewAccountDto = {
+  /** Cuándo se compró (por defecto hoy) */
+  purchaseDate?: string;
+  /** Meses de calendario O días exactos (solo uno) */
+  periodMonths?: number;
+  durationDays?: number;
+  /** Costo de ESTA renovación */
+  totalCost: string;
+};
+
+/** Una compra de la cuenta: la inicial o una renovación (trazabilidad) */
+export type AccountPurchase = {
+  kind: 'INITIAL' | 'RENEWAL';
+  /** id de la renovación (null en la compra inicial) */
+  id: number | null;
+  /** corte que tenía la cuenta antes de esta renovación */
+  previousCutoff: string | null;
+  /** solo la última renovación se puede corregir o deshacer */
+  editable: boolean;
+  /** la compra vigente (la que cubre hoy): la que modifica "Editar cuenta" */
+  current: boolean;
   purchaseDate: string;
+  periodStart: string;
+  periodEnd: string;
   durationDays: number;
   totalCost: string;
+  supplier: { id: number; name: string } | null;
 };
 
 export type ReplaceCredentialsDto = {
   email: string;
   password: string;
-  note?: string;
-};
-
-export type ReplacePaidDto = {
-  email: string;
-  password: string;
-  purchaseDate: string;
-  durationDays: number;
-  totalCost: string;
-  note?: string;
-};
-
-export type ReplaceFromInventoryDto = {
-  replacementAccountId: number;
   note?: string;
 };
 
@@ -134,6 +216,46 @@ export class StreamingAccountsService {
     if (platformId) params['platformId'] = platformId.toString();
     return firstValueFrom(
       this.http.get<StreamingAccountDTO[]>(this.base, { params }),
+    );
+  }
+
+  /** Lista paginada con búsqueda, orden y filtros en el servidor (la que usa la tabla de cuentas). */
+  /** Cementerio: cuentas eliminadas, con filtros. */
+  graveyard(query: GraveyardQuery): Promise<GraveyardDTO> {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (
+        v !== undefined &&
+        v !== null &&
+        v !== '' &&
+        !(k === 'page' && v === 1)
+      ) {
+        params = params.set(k, String(v));
+      }
+    }
+    return firstValueFrom(
+      this.http.get<GraveyardDTO>(`${this.base}/graveyard`, { params }),
+    );
+  }
+
+  findPage(query: AccountListQuery): Promise<AccountPage> {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null && v !== '') {
+        params = params.set(k, String(v));
+      }
+    }
+    return firstValueFrom(
+      this.http.get<AccountPage>(`${this.base}/page`, { params }),
+    );
+  }
+
+  /** Cuentas activas de una plataforma (con perfiles) para elegir destino en reemplazos/transferencias. */
+  targets(platformId: number): Promise<StreamingAccountDTO[]> {
+    return firstValueFrom(
+      this.http.get<StreamingAccountDTO[]>(`${this.base}/targets`, {
+        params: { platformId },
+      }),
     );
   }
 
@@ -197,6 +319,36 @@ export class StreamingAccountsService {
   // =========================
   // Renovación
   // =========================
+  /** Compra inicial + renovaciones, de la más reciente a la más antigua */
+  purchases(id: number): Promise<AccountPurchase[]> {
+    return firstValueFrom(
+      this.http.get<AccountPurchase[]>(`${this.base}/${id}/purchases`),
+    );
+  }
+
+  /** Corrige la última renovación (días, costo o fecha de compra) */
+  correctRenewal(
+    id: number,
+    renewalId: number,
+    dto: Partial<RenewAccountDto>,
+  ): Promise<StreamingAccountDTO> {
+    return firstValueFrom(
+      this.http.patch<StreamingAccountDTO>(
+        `${this.base}/${id}/renewals/${renewalId}`,
+        dto,
+      ),
+    );
+  }
+
+  /** Deshace la última renovación */
+  undoRenewal(id: number, renewalId: number): Promise<StreamingAccountDTO> {
+    return firstValueFrom(
+      this.http.delete<StreamingAccountDTO>(
+        `${this.base}/${id}/renewals/${renewalId}`,
+      ),
+    );
+  }
+
   renew(id: number, dto: RenewAccountDto): Promise<StreamingAccountDTO> {
     return firstValueFrom(
       this.http.post<StreamingAccountDTO>(`${this.base}/${id}/renew`, dto),
@@ -216,7 +368,7 @@ export class StreamingAccountsService {
   }
 
   // =========================
-  // Reemplazos
+  // Reemplazo de credenciales
   // =========================
   replaceCredentials(
     id: number,
@@ -225,27 +377,6 @@ export class StreamingAccountsService {
     return firstValueFrom(
       this.http.post<StreamingAccountDTO>(
         `${this.base}/${id}/replace/credentials`,
-        dto,
-      ),
-    );
-  }
-
-  replacePaid(id: number, dto: ReplacePaidDto): Promise<StreamingAccountDTO> {
-    return firstValueFrom(
-      this.http.post<StreamingAccountDTO>(
-        `${this.base}/${id}/replace/paid`,
-        dto,
-      ),
-    );
-  }
-
-  replaceFromInventory(
-    id: number,
-    dto: ReplaceFromInventoryDto,
-  ): Promise<StreamingAccountDTO> {
-    return firstValueFrom(
-      this.http.post<StreamingAccountDTO>(
-        `${this.base}/${id}/replace/inventory`,
         dto,
       ),
     );

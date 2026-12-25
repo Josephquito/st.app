@@ -1,0 +1,172 @@
+<div class="page">
+  <div class="header">
+    <div>
+      <h1 class="title">Cementerio de cuentas</h1>
+      <p class="subtitle">
+        Cuentas eliminadas. Si una se vuelve a comprar con el mismo correo, sale
+        de aquí y vuelve a Cuentas.
+      </p>
+    </div>
+    <a routerLink="/accounts" class="btn btn-ghost btn-sm">← Cuentas</a>
+  </div>
+
+  <div *ngIf="errorMessage" class="alert alert-error mb-4">
+    <span>{{ errorMessage }}</span>
+  </div>
+
+  <!-- Por plataforma -->
+  <div class="flex flex-wrap gap-2 mb-4">
+    <button
+      type="button"
+      class="btn btn-sm"
+      [class.btn-neutral]="platformId === null"
+      (click)="pickPlatform(null)"
+    >
+      Todas
+      <span *ngIf="data && platformId === null" class="opacity-60"
+        >({{ allCount | number }})</span
+      >
+    </button>
+    <button
+      *ngFor="let p of data?.byPlatform"
+      type="button"
+      class="btn btn-sm"
+      [class.btn-neutral]="platformId === p.platformId"
+      (click)="pickPlatform(p.platformId)"
+    >
+      {{ p.name }} <span class="opacity-60">({{ p.count | number }})</span>
+    </button>
+  </div>
+
+  <!-- Filtros -->
+  <div class="flex flex-wrap items-end gap-3 mb-4">
+    <input
+      class="input input-bordered input-sm w-64"
+      placeholder="Buscar por correo..."
+      [(ngModel)]="q"
+      (ngModelChange)="onSearch()"
+    />
+    <select
+      class="select select-bordered select-sm w-48"
+      [(ngModel)]="supplierId"
+      (ngModelChange)="changed()"
+    >
+      <option [ngValue]="null">Todos los proveedores</option>
+      <option *ngFor="let s of suppliers" [ngValue]="s.id">{{ s.name }}</option>
+    </select>
+    <div class="flex flex-col gap-1">
+      <label class="text-xs text-base-content/60">Eliminada desde</label>
+      <input
+        type="date"
+        class="input input-bordered input-sm"
+        [(ngModel)]="from"
+        (ngModelChange)="changed()"
+      />
+    </div>
+    <div class="flex flex-col gap-1">
+      <label class="text-xs text-base-content/60">hasta</label>
+      <input
+        type="date"
+        class="input input-bordered input-sm"
+        [(ngModel)]="to"
+        (ngModelChange)="changed()"
+      />
+    </div>
+    <button
+      *ngIf="hasFilters"
+      class="btn btn-ghost btn-sm"
+      (click)="clearFilters()"
+    >
+      Limpiar
+    </button>
+    <span *ngIf="data" class="ml-auto text-sm opacity-60"
+      >{{ data.total | number }} cuentas</span
+    >
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <thead>
+          <tr>
+            <th>Cuenta</th>
+            <th>Plataforma</th>
+            <th>Proveedor</th>
+            <th>Última compra</th>
+            <th>Corte</th>
+            <th class="text-right">Costo</th>
+            <th>Eliminada</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading && !data">
+            <td colspan="7" class="text-center py-8">
+              <span class="loading loading-spinner"></span>
+            </td>
+          </tr>
+          <tr *ngIf="data && data.items.length === 0">
+            <td colspan="7" class="text-center py-8 opacity-60">
+              No hay cuentas eliminadas con estos filtros.
+            </td>
+          </tr>
+          <ng-container *ngFor="let a of data?.items">
+            <tr class="hover cursor-pointer" (click)="toggle(a)">
+              <td>
+                <div class="font-mono text-xs">{{ a.email }}</div>
+                <div class="text-xs opacity-50">
+                  {{ a.profilesTotal }} perfiles · {{ a.durationDays }} días
+                </div>
+              </td>
+              <td>{{ a.platformName }}</td>
+              <td>{{ a.supplierName }}</td>
+              <td>{{ fmtDate(a.purchaseDate) }}</td>
+              <td>{{ fmtDate(a.cutoffDate) }}</td>
+              <td class="text-right">
+                {{ +a.totalCost | currency: "USD" : "symbol" : "1.2-2" }}
+              </td>
+              <td>{{ fmtDate(a.deletedAt) }}</td>
+            </tr>
+            <tr *ngIf="expanded === a.id" class="bg-base-200/40">
+              <td colspan="7">
+                <div class="flex flex-wrap gap-x-8 gap-y-1 text-sm py-1">
+                  <span
+                    >Entró al sistema: <b>{{ fmtDate(a.createdAt) }}</b></span
+                  >
+                  <span>Renovaciones: <b>{{ a.renewals }}</b></span>
+                  <span>Ventas que tuvo: <b>{{ a.sales }}</b></span>
+                  <span>Veces recomprada: <b>{{ a.reactivations }}</b></span>
+                  <span *ngIf="a.notes" class="basis-full"
+                    >Notas: {{ a.notes }}</span
+                  >
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+      </table>
+    </div>
+
+    <div
+      *ngIf="data && pages > 1"
+      class="flex items-center justify-between px-4 py-3 border-t border-base-200"
+    >
+      <span class="text-sm opacity-60">Página {{ page }} de {{ pages }}</span>
+      <div class="join">
+        <button
+          class="btn btn-sm join-item"
+          [disabled]="page <= 1"
+          (click)="go(page - 1)"
+        >
+          «
+        </button>
+        <button
+          class="btn btn-sm join-item"
+          [disabled]="page >= pages"
+          (click)="go(page + 1)"
+        >
+          »
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

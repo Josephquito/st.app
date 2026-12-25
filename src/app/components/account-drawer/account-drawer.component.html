@@ -86,6 +86,86 @@
       </div>
     </div>
 
+    <!-- Compras y renovaciones (trazabilidad) -->
+    <div class="px-5 py-2 border-b border-base-200 text-sm">
+      <button
+        type="button"
+        class="flex w-full items-center justify-between py-1 text-left text-base-content/70 hover:text-base-content"
+        (click)="togglePurchases()"
+      >
+        <span class="font-medium">
+          Compras y renovaciones
+          <span *ngIf="purchases" class="opacity-50"
+            >({{ purchases.length }})</span
+          >
+        </span>
+        <span class="text-xs opacity-50">{{ purchasesOpen ? "▲" : "▼" }}</span>
+      </button>
+
+      <div *ngIf="purchasesOpen" class="pb-2 pt-1">
+        <div
+          *ngIf="purchasesLoading"
+          class="flex items-center gap-2 py-2 text-base-content/50"
+        >
+          <span class="loading loading-spinner loading-xs"></span> Cargando...
+        </div>
+        <div *ngIf="purchasesError" class="text-error text-xs py-1">
+          {{ purchasesError }}
+        </div>
+
+        <ul *ngIf="purchases" class="space-y-1.5">
+          <li
+            *ngFor="let p of purchases"
+            class="flex items-center justify-between gap-3 rounded-lg bg-base-200/50 px-3 py-2"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span
+                  class="badge badge-sm"
+                  [ngClass]="
+                    p.kind === 'INITIAL'
+                      ? 'badge-neutral'
+                      : 'badge-success badge-outline'
+                  "
+                >
+                  {{ p.kind === "INITIAL" ? "Compra inicial" : "Renovación" }}
+                </span>
+                <span class="text-xs opacity-60">
+                  {{ fmtDate(p.periodStart) }} → {{ fmtDate(p.periodEnd) }}
+                </span>
+              </div>
+              <div class="text-xs opacity-50 mt-0.5 truncate">
+                Comprada el {{ fmtDate(p.purchaseDate) }} ·
+                {{ p.supplier?.name || "Sin proveedor" }}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-medium">$ {{ p.totalCost }}</div>
+              <div class="text-xs opacity-50">{{ p.durationDays }} días</div>
+              <div *ngIf="p.editable" class="mt-1 flex justify-end gap-1">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  title="Corregir días, costo o fecha de compra de esta renovación"
+                  (click)="onCorrectRenewal(p)"
+                >
+                  Corregir
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs text-error"
+                  title="Borrar esta renovación (se renovó por error)"
+                  (click)="renewalToUndo = p"
+                >
+                  Deshacer
+                </button>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+
     <!-- Alerta inactiva -->
     <div
       *ngIf="account?.status === 'INACTIVE'"
@@ -144,6 +224,31 @@
     </div>
   </div>
 </div>
+
+<!-- Corregir / deshacer la última renovación -->
+<app-renew-account-modal
+  [open]="correctRenewalOpen"
+  [account]="account"
+  [renewal]="renewalToEdit"
+  (close)="correctRenewalOpen = false; renewalToEdit = null"
+  (renewed)="onRenewalCorrected($event)"
+/>
+<app-confirm-action-modal
+  [open]="!!renewalToUndo"
+  title="¿Deshacer la última renovación?"
+  [message]="
+    'Se borra la renovación de <strong>' +
+    renewalToUndo?.durationDays +
+    ' días</strong> ($ ' +
+    renewalToUndo?.totalCost +
+    ') y la cuenta vuelve a su corte anterior. Si la cuenta quedó vencida por eso, sus ventas se pausan.'
+  "
+  confirmLabel="Sí, deshacer"
+  [danger]="true"
+  [loading]="undoLoading"
+  (confirm)="confirmUndoRenewal()"
+  (cancel)="renewalToUndo = null"
+/>
 
 <!-- Modales confirm -->
 <app-confirm-action-modal

@@ -1,377 +1,442 @@
-<!-- Buscador + Filtros-->
-<div class="flex flex-col gap-2 mb-4">
-  <!-- Buscador -->
-  <label class="input input-bordered flex items-center gap-2">
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      class="h-4 w-4 opacity-60 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="11" cy="11" r="8"></circle>
-      <path d="m21 21-4.3-4.3"></path>
-    </svg>
-    <input
-      type="text"
-      class="grow"
-      placeholder="Buscar por plataforma, email, proveedor..."
-      [(ngModel)]="searchText"
-      (ngModelChange)="onFilterChange()"
-    />
-    <button
-      *ngIf="searchText"
-      type="button"
-      class="opacity-40 hover:opacity-100 transition-opacity"
-      (click)="searchText = ''; onFilterChange()"
-    >
-      ✕
-    </button>
-  </label>
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body p-4 gap-3">
+    <!-- Buscador + orden -->
+    <div class="flex flex-wrap items-center gap-2">
+      <label
+        class="input input-bordered input-sm flex items-center gap-2 w-full sm:w-96"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          class="h-4 w-4 opacity-50"
+        >
+          <path
+            fill-rule="evenodd"
+            d="M9 3a6 6 0 104.47 10.03l3.25 3.25a.75.75 0 101.06-1.06l-3.25-3.25A6 6 0 009 3zM4.5 9a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0z"
+            clip-rule="evenodd"
+          />
+        </svg>
+        <input
+          type="text"
+          class="grow"
+          placeholder="Buscar por plataforma, email, clave o proveedor"
+          [(ngModel)]="searchText"
+          (ngModelChange)="onSearchInput()"
+          (keydown.enter)="searchNow()"
+          (keydown.escape)="clearSearch()"
+        />
+        @if (loading && searchText) {
+          <span class="loading loading-spinner loading-xs opacity-60"></span>
+        } @else if (searchText) {
+          <button
+            type="button"
+            class="opacity-50 hover:opacity-100"
+            (click)="clearSearch()"
+            aria-label="Limpiar búsqueda"
+            title="Limpiar (Esc)"
+          >
+            ✕
+          </button>
+        }
+      </label>
 
-  <!-- Fila 1: Cuenta -->
-  <div class="flex flex-wrap items-center gap-x-1 gap-y-2">
-    <span class="chip-label">Cuenta</span>
+      <span class="text-xs text-base-content/50" aria-live="polite">
+        @if (firstLoad) {
+          Cargando…
+        } @else {
+          {{ total | number }} cuenta{{ total !== 1 ? 's' : '' }}
+        }
+      </span>
 
-    <button
-      *ngFor="let s of statusOptions"
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        statusFilter === s.value && !accountAlertFilter
-          ? 'badge-neutral'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setStatusFilter(s.value)"
-    >
-      {{ s.label }}
-    </button>
+    </div>
 
-    <span class="chip-divider"></span>
+    <!-- Fila 1: Cuenta (selección única: un solo chip a la vez) -->
+    <div class="flex flex-wrap items-center gap-x-1 gap-y-2">
+      <span class="chip-label">Cuenta</span>
 
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        accountAlertFilter === 'EXPIRED'
-          ? 'badge-error'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setAccountAlertFilter('EXPIRED')"
-    >
-      Vencida
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        accountAlertFilter === 'TODAY'
-          ? 'badge-warning'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setAccountAlertFilter('TODAY')"
-    >
-      Vence hoy
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        accountAlertFilter === '1_3_DAYS'
-          ? 'badge-warning'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setAccountAlertFilter('1_3_DAYS')"
-    >
-      1-3 días
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        accountAlertFilter === 'MORE_3_DAYS'
-          ? 'badge-neutral'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setAccountAlertFilter('MORE_3_DAYS')"
-    >
-      +3 días
-    </button>
-
-    <button
-      *ngIf="hasActiveFilters()"
-      type="button"
-      class="btn btn-ghost btn-xs ml-auto text-base-content/40"
-      (click)="clearFilters()"
-    >
-      Limpiar filtros
-    </button>
-  </div>
-
-  <!-- Fila 2: Perfiles + Etiquetas -->
-  <div class="flex flex-wrap items-center gap-x-1 gap-y-2">
-    <span class="chip-label">Perfiles</span>
-
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        profileAlertFilter === 'AVAILABLE'
-          ? 'badge-success'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setProfileAlertFilter('AVAILABLE')"
-    >
-      Disponibles
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        profileAlertFilter === 'EXPIRED'
-          ? 'badge-error'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setProfileAlertFilter('EXPIRED')"
-    >
-      Vencidos
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        profileAlertFilter === 'TODAY'
-          ? 'badge-warning'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setProfileAlertFilter('TODAY')"
-    >
-      Vence hoy
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        profileAlertFilter === '1_3_DAYS'
-          ? 'badge-warning'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setProfileAlertFilter('1_3_DAYS')"
-    >
-      1-3 días
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        profileAlertFilter === 'MORE_3_DAYS'
-          ? 'badge-neutral'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setProfileAlertFilter('MORE_3_DAYS')"
-    >
-      +3 días
-    </button>
-    <button
-      type="button"
-      class="badge badge-lg cursor-pointer transition-all"
-      [ngClass]="
-        profileAlertFilter === 'PAUSED'
-          ? 'badge-info'
-          : 'badge-ghost opacity-50 hover:opacity-80'
-      "
-      (click)="setProfileAlertFilter('PAUSED')"
-    >
-      Pausados
-    </button>
-
-    <ng-container *ngIf="labels.length > 0">
-      <span class="chip-divider"></span>
-      <span class="chip-label">Etiqueta</span>
       <button
         type="button"
         class="badge badge-lg cursor-pointer transition-all"
         [ngClass]="
-          labelFilter === ''
+          !accountFilter
             ? 'badge-neutral'
             : 'badge-ghost opacity-50 hover:opacity-80'
         "
-        (click)="setLabelFilter('')"
+        (click)="accountFilter ? setAccountFilter(accountFilter) : null"
       >
         Todas
       </button>
-      <button
-        *ngFor="let l of labels"
-        type="button"
-        class="badge badge-lg cursor-pointer transition-all border-0"
-        [style.background-color]="
-          labelFilter === l.id ? l.color : 'transparent'
-        "
-        [style.color]="labelFilter === l.id ? '#fff' : l.color"
-        [style.outline]="'2px solid ' + l.color"
-        [style.opacity]="labelFilter === l.id ? '1' : '0.6'"
-        (click)="setLabelFilter(l.id)"
-      >
-        {{ l.name }}
-      </button>
-    </ng-container>
-  </div>
-</div>
 
-<!-- Tabla -->
-<div class="card bg-base-100 shadow-sm">
-  <div class="card-body">
-    <div *ngIf="loading" class="flex items-center gap-2">
-      <span class="loading loading-spinner loading-md"></span>
-      <span>Cargando cuentas...</span>
+      <button
+        *ngFor="let c of accountChips"
+        type="button"
+        class="badge badge-lg cursor-pointer transition-all"
+        [title]="c.title"
+        [ngClass]="
+          accountFilter === c.value
+            ? c.activeClass
+            : 'badge-ghost opacity-50 hover:opacity-80'
+        "
+        (click)="setAccountFilter(c.value)"
+      >
+        {{ c.label }}
+      </button>
+
+      <button
+        *ngIf="hasActiveFilters()"
+        type="button"
+        class="btn btn-ghost btn-xs ml-auto text-base-content/40"
+        (click)="clearFilters()"
+      >
+        Limpiar filtros
+      </button>
     </div>
 
-    <div *ngIf="!loading" class="overflow-x-auto">
-      <table class="table">
-        <thead>
-          <tr>
+    <!-- Fila 2: Perfiles + Etiquetas -->
+    <div class="flex flex-wrap items-center gap-x-1 gap-y-2">
+      <span class="chip-label">Perfiles</span>
+
+      <button
+        type="button"
+        class="badge badge-lg cursor-pointer transition-all"
+        [ngClass]="
+          profileAlertFilter === 'AVAILABLE'
+            ? 'badge-success'
+            : 'badge-ghost opacity-50 hover:opacity-80'
+        "
+        (click)="setProfileAlertFilter('AVAILABLE')"
+      >
+        Disponibles
+      </button>
+      <button
+        type="button"
+        class="badge badge-lg cursor-pointer transition-all"
+        [ngClass]="
+          profileAlertFilter === 'EXPIRED'
+            ? 'badge-error'
+            : 'badge-ghost opacity-50 hover:opacity-80'
+        "
+        (click)="setProfileAlertFilter('EXPIRED')"
+      >
+        Vencidos
+      </button>
+      <button
+        type="button"
+        class="badge badge-lg cursor-pointer transition-all"
+        [ngClass]="
+          profileAlertFilter === 'TODAY'
+            ? 'badge-warning'
+            : 'badge-ghost opacity-50 hover:opacity-80'
+        "
+        (click)="setProfileAlertFilter('TODAY')"
+      >
+        Vence hoy
+      </button>
+      <button
+        type="button"
+        class="badge badge-lg cursor-pointer transition-all"
+        [ngClass]="
+          profileAlertFilter === '1_3_DAYS'
+            ? 'badge-warning'
+            : 'badge-ghost opacity-50 hover:opacity-80'
+        "
+        (click)="setProfileAlertFilter('1_3_DAYS')"
+      >
+        1-3 días
+      </button>
+      <button
+        type="button"
+        class="badge badge-lg cursor-pointer transition-all"
+        [ngClass]="
+          profileAlertFilter === 'PAUSED'
+            ? 'badge-info'
+            : 'badge-ghost opacity-50 hover:opacity-80'
+        "
+        (click)="setProfileAlertFilter('PAUSED')"
+      >
+        Pausados
+      </button>
+
+      <ng-container *ngIf="labels.length > 0">
+        <span class="chip-divider"></span>
+        <span class="chip-label">Etiqueta</span>
+        <button
+          type="button"
+          class="badge badge-lg cursor-pointer transition-all"
+          [ngClass]="
+            labelFilter === ''
+              ? 'badge-neutral'
+              : 'badge-ghost opacity-50 hover:opacity-80'
+          "
+          (click)="setLabelFilter('')"
+        >
+          Todas
+        </button>
+        <button
+          *ngFor="let l of labels"
+          type="button"
+          class="badge badge-lg cursor-pointer transition-all border-0"
+          [style.background-color]="
+            labelFilter === l.id ? l.color : 'transparent'
+          "
+          [style.color]="labelFilter === l.id ? '#fff' : l.color"
+          [style.outline]="'2px solid ' + l.color"
+          [style.opacity]="labelFilter === l.id ? '1' : '0.6'"
+          (click)="setLabelFilter(l.id)"
+        >
+          {{ l.name }}
+        </button>
+      </ng-container>
+    </div>
+
+    <!-- Tabla -->
+    <!-- Un solo scroll (el de la página): la tabla solo se desplaza a los lados si no cabe -->
+    <div
+      class="overflow-x-auto rounded-lg border border-base-200"
+      [class.opacity-60]="loading && !firstLoad"
+      [class.transition-opacity]="true"
+    >
+      <table class="table table-sm w-full">
+        <thead class="bg-base-200/90">
+          <tr class="text-xs uppercase tracking-wide text-base-content/60">
             <th class="no-wrap">Plataforma</th>
-            <th class="no-wrap">Email</th>
+            <th>Email</th>
             <th class="no-wrap">Clave</th>
             <th class="no-wrap">Proveedor</th>
-            <th class="no-wrap">Fecha corte</th>
-            <th class="no-wrap">Alerta</th>
+            <th class="no-wrap">Fecha de corte</th>
             <th class="no-wrap">Perfiles</th>
             <th class="no-wrap text-right">Acciones</th>
           </tr>
         </thead>
 
         <tbody>
-          <tr *ngFor="let a of visibleAccountsList; trackBy: trackAccount">
-            <td class="no-wrap">
-              <div class="font-medium">{{ a.platform?.name || "—" }}</div>
-            </td>
-
-            <td class="max-w-[220px]" [title]="a.email">
-              <div class="flex items-center gap-2">
-                <span
-                  class="h-2 w-2 rounded-full flex-shrink-0"
-                  [ngClass]="(a.status | status).color"
-                ></span>
-                <span class="font-medium break-all">{{ a.email }}</span>
-              </div>
-            </td>
-
-            <td
-              class="no-wrap font-mono max-w-[160px]"
-              [title]="a.password || '—'"
-            >
-              {{ a.password || "—" }}
-            </td>
-            <td class="no-wrap max-w-[180px]">{{ a.supplier?.name || "—" }}</td>
-            <td class="no-wrap text-sm text-base-content/60">
-              {{
-                a.cutoffDate ? (a.cutoffDate | date: "dd/MM/yyyy" : "UTC") : "—"
-              }}
-            </td>
-            <td class="no-wrap">
-              <span
-                class="badge"
-                [ngClass]="(a.cutoffDate | alert: a.status).badgeClass"
+          @if (firstLoad) {
+            @for (i of skeletonRows; track i) {
+              <tr>
+                <td><div class="skeleton h-4 w-20"></div></td>
+                <td><div class="skeleton h-4 w-44"></div></td>
+                <td><div class="skeleton h-4 w-24"></div></td>
+                <td><div class="skeleton h-4 w-24"></div></td>
+                <td>
+                  <div class="skeleton h-4 w-20 mb-1"></div>
+                  <div class="skeleton h-4 w-16"></div>
+                </td>
+                <td><div class="skeleton h-5 w-28"></div></td>
+                <td></td>
+              </tr>
+            }
+          } @else {
+            @for (a of accounts; track a.id) {
+              <tr
+                class="hover cursor-pointer"
+                (click)="viewAccount.emit(a)"
               >
-                {{ (a.cutoffDate | alert: a.status).label }}
-              </span>
-            </td>
-            <td
-              class="cursor-pointer hover:bg-base-200 transition-colors"
-              (click)="viewAccount.emit(a)"
-            >
-              <div class="flex items-center gap-1">
-                <div
-                  *ngFor="let p of a.profiles"
-                  class="flex flex-col items-center gap-0.5"
-                >
-                  <!-- Dot -->
-                  <div
-                    class="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0"
-                    [ngClass]="profileDotClass(p)"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      class="w-3 h-3 text-base-100"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                    >
-                      <path
-                        d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"
-                      />
-                    </svg>
-                  </div>
-                  <!-- Texto debajo -->
-                  <span
-                    class="text-[10px] leading-tight text-base-content/50 whitespace-nowrap min-h-[14px] block"
-                  >
-                    {{ profileDotTooltip(p) }}
-                  </span>
-                </div>
-              </div>
-            </td>
-            <td class="no-wrap text-right" (click)="$event.stopPropagation()">
-              <div class="flex items-center justify-end -space-x-1">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm !px-1.5 transition-all"
-                  title="Copiar cuenta"
-                  (click)="copyAccountInfo(a)"
-                >
-                  <svg
-                    *ngIf="copiedAccountId !== a.id"
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="h-4 w-4"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                    />
-                  </svg>
-                  <svg
-                    *ngIf="copiedAccountId === a.id"
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="h-4 w-4 text-success"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm !px-1.5 !min-w-[2rem]"
-                  (click)="toggleMenu(a, $event)"
-                >
-                  ⋮
-                </button>
-              </div>
-            </td>
-          </tr>
+                <td class="no-wrap">
+                  <div class="font-medium">{{ a.platform?.name || "—" }}</div>
+                </td>
 
-          <tr *ngIf="visibleAccountsList.length === 0">
-            <td colspan="8" class="text-center text-base-content/50 py-6">
-              No hay cuentas que coincidan con los filtros.
-            </td>
-          </tr>
+                <td class="max-w-[240px]" [title]="a.email">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="h-2 w-2 rounded-full flex-shrink-0"
+                      [ngClass]="(a.status | status).color"
+                      [title]="(a.status | status).label"
+                    ></span>
+                    <span class="font-medium break-all">{{ a.email }}</span>
+                  </div>
+                </td>
+
+                <!-- Seleccionar/copiar la clave no abre el panel -->
+                <td
+                  class="no-wrap font-mono max-w-[160px]"
+                  [title]="a.password || '—'"
+                  (click)="$event.stopPropagation()"
+                >
+                  {{ a.password || "—" }}
+                </td>
+
+                <td class="no-wrap max-w-[180px]">
+                  {{ a.supplier?.name || "—" }}
+                </td>
+
+                <!-- Fecha de corte arriba, chip con los días debajo -->
+                <td class="no-wrap">
+                  <div class="text-sm leading-tight tabular-nums">
+                    {{
+                      a.cutoffDate
+                        ? (a.cutoffDate | date: "dd/MM/yyyy" : "UTC")
+                        : "—"
+                    }}
+                  </div>
+                  <span
+                    class="badge badge-sm mt-1 font-medium"
+                    [ngClass]="cutoffChip(a).badgeClass"
+                  >
+                    {{ cutoffChip(a).label }}
+                  </span>
+                </td>
+
+                <td>
+                  <div class="flex items-center gap-1">
+                    <div
+                      *ngFor="let p of a.profiles"
+                      class="flex flex-col items-center gap-0.5"
+                    >
+                      <!-- Dot -->
+                      <div
+                        class="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0"
+                        [ngClass]="profileDotClass(p)"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          class="w-3 h-3 text-base-100"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <path
+                            d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"
+                          />
+                        </svg>
+                      </div>
+                      <!-- Texto debajo -->
+                      <span
+                        class="text-[10px] leading-tight text-base-content/50 whitespace-nowrap min-h-[14px] block"
+                      >
+                        {{ profileDotTooltip(p) }}
+                      </span>
+                    </div>
+                  </div>
+                </td>
+
+                <td class="no-wrap text-right" (click)="$event.stopPropagation()">
+                  <div class="flex items-center justify-end -space-x-1">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm !px-1.5 transition-all"
+                      title="Copiar cuenta"
+                      (click)="copyAccountInfo(a)"
+                    >
+                      <svg
+                        *ngIf="copiedAccountId !== a.id"
+                        xmlns="http://www.w3.org/2000/svg"
+                        class="h-4 w-4"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                        />
+                      </svg>
+                      <svg
+                        *ngIf="copiedAccountId === a.id"
+                        xmlns="http://www.w3.org/2000/svg"
+                        class="h-4 w-4 text-success"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                      >
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M5 13l4 4L19 7"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm !px-1.5 !min-w-[2rem]"
+                      (click)="toggleMenu(a, $event)"
+                    >
+                      ⋮
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="py-14 text-center">
+                  <div class="text-base font-medium">
+                    {{
+                      hasActiveFilters()
+                        ? 'Sin resultados'
+                        : 'No hay cuentas'
+                    }}
+                  </div>
+                  <div class="mt-1 text-sm text-base-content/50">
+                    {{
+                      hasActiveFilters()
+                        ? 'Prueba con otra búsqueda o quita algún filtro.'
+                        : 'Crea la primera con el botón "+ Cuenta".'
+                    }}
+                  </div>
+                  @if (hasActiveFilters()) {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline mt-4"
+                      (click)="clearFilters()"
+                    >
+                      Limpiar filtros
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          }
         </tbody>
       </table>
     </div>
+
+    <!-- Paginación -->
+    @if (!firstLoad && totalPages > 1) {
+      <div class="flex items-center justify-between">
+        <span class="text-xs text-base-content/50 tabular-nums">
+          {{ rangeFrom | number }}–{{ rangeTo | number }} de {{ total | number }}
+        </span>
+        <div class="join">
+          <button
+            class="btn btn-sm join-item"
+            [disabled]="currentPage === 1 || loading"
+            (click)="goToPage(1)"
+            title="Primera"
+          >
+            «
+          </button>
+          <button
+            class="btn btn-sm join-item"
+            [disabled]="currentPage === 1 || loading"
+            (click)="goToPage(currentPage - 1)"
+          >
+            ‹
+          </button>
+          <span
+            class="btn btn-sm join-item no-animation pointer-events-none tabular-nums"
+          >
+            {{ currentPage }} / {{ totalPages | number }}
+          </span>
+          <button
+            class="btn btn-sm join-item"
+            [disabled]="currentPage === totalPages || loading"
+            (click)="goToPage(currentPage + 1)"
+          >
+            ›
+          </button>
+          <button
+            class="btn btn-sm join-item"
+            [disabled]="currentPage === totalPages || loading"
+            (click)="goToPage(totalPages)"
+            title="Última"
+          >
+            »
+          </button>
+        </div>
+      </div>
+    }
   </div>
 </div>
 
@@ -411,7 +476,7 @@
           type="button"
           (click)="replaceAccount.emit(menuAccount!); closeMenu()"
         >
-          Reemplazar cuenta
+          Reemplazar credenciales
         </button>
       </li>
       <li *ngIf="canUpdate">

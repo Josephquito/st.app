@@ -81,15 +81,6 @@
           Reportes
         </button>
         <button
-          *ngIf="auth.hasPermission('CUSTOMERS:READ')"
-          type="button"
-          class="menu-link"
-          routerLink="/campaigns"
-          routerLinkActive="active"
-        >
-          Campañas
-        </button>
-        <button
           *ngIf="isLoggedIn"
           type="button"
           class="menu-link"
@@ -311,16 +302,6 @@
       (click)="closeMobileMenu()"
     >
       Reportes
-    </button>
-    <button
-      *ngIf="auth.hasPermission('CUSTOMERS:READ')"
-      type="button"
-      class="mobile-link"
-      routerLink="/campaigns"
-      routerLinkActive="active"
-      (click)="closeMobileMenu()"
-    >
-      Campañas
     </button>
     <button
       *ngIf="isLoggedIn"

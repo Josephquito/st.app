@@ -95,7 +95,7 @@ export class CreateAccountModal implements OnChanges {
   async loadSuppliers() {
     this.suppliersLoading = true;
     try {
-      this.suppliers = await this.suppliersApi.findAll();
+      this.suppliers = await this.suppliersApi.options();
     } catch {
       this.suppliers = [];
     } finally {
@@ -218,7 +218,7 @@ export class CreateAccountModal implements OnChanges {
       this.recalcCutoffDate();
       return;
     }
-    this.periodDays = raw as number;
+    this.periodDays = Math.floor(raw as number); // días enteros
     this.periodMonths = null;
     this.recalcCutoffDate();
   }
@@ -240,11 +240,22 @@ export class CreateAccountModal implements OnChanges {
   // =========================
   // durationDays calculado
   // =========================
+  /** Días exactos escritos por el usuario (null si eligió meses) */
+  get periodDaysValue(): number | null {
+    const days = Number(this.periodDays);
+    return Number.isInteger(days) && days >= 1 ? days : null;
+  }
+
   get durationDays(): number {
     const days = Number(this.periodDays);
     if (Number.isFinite(days) && days >= 1) return days;
-    if (this.periodMonths !== null) return this.periodMonths * 30;
-    return 30;
+    // Por meses: los días REALES entre compra y corte (1 mes desde febrero = 28)
+    const a = parseISODate(this.purchaseDate);
+    const b = parseISODate(this.cutoffDate);
+    if (a && b) {
+      return Math.round((b.getTime() - a.getTime()) / 86_400_000);
+    }
+    return (this.periodMonths ?? 1) * 30;
   }
 
   // =========================
@@ -318,9 +329,11 @@ export class CreateAccountModal implements OnChanges {
         email: this.email.trim(),
         password: this.password,
         profilesTotal: this.profilesTotal,
-        durationDays: this.durationDays,
+        // El back calcula el corte: meses de calendario O días exactos (el campo de días manda)
+        ...(this.periodDaysValue !== null
+          ? { durationDays: this.periodDaysValue }
+          : { periodMonths: this.periodMonths ?? 1 }),
         purchaseDate: this.purchaseDate,
-        cutoffDate: this.cutoffDate,
         totalCost: this.totalCost,
         notes: this.notes?.trim() || undefined,
       });

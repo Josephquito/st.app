@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -9,6 +10,7 @@ import {
 import {
   StreamingAccountsService,
   StreamingAccountDTO,
+  AccountListQuery,
 } from '../../services/streaming-accounts.service';
 import { parseApiError } from '../../utils/error.utils';
 
@@ -36,6 +38,7 @@ import {
   selector: 'app-cuentas-page',
   standalone: true,
   imports: [
+    RouterLink,
     CommonModule,
     PlatformsTabsComponent,
     AccountsTableComponent,
@@ -62,13 +65,40 @@ export class CuentasPage implements OnInit {
   labelsApi = inject(StreamingLabelsService);
 
   loading = false;
+  /** true solo hasta que llega la primera página (esqueleto); luego la tabla se atenúa al recargar */
+  firstLoad = true;
   errorMessage = '';
 
   platforms: StreamingPlatformDTO[] = [];
+  /** Página actual (ya filtrada, ordenada y paginada por el servidor) */
   accounts: StreamingAccountDTO[] = [];
-  filteredAccounts: StreamingAccountDTO[] = [];
   labels: StreamingLabelDTO[] = [];
   activePlatformId: number | null = null;
+
+  // Paginación + consulta (búsqueda, filtros y orden los emite la tabla)
+  currentPage = 1;
+  totalPages = 1;
+  total = 0;
+  /**
+   * "Todas las plataformas": páginas de 50. Con UNA plataforma elegida: todas sus cuentas de una vez,
+   * sin paginar (el tope del servidor es 2000, muy por encima de lo que tiene una plataforma).
+   */
+  get pageSize(): number {
+    return this.activePlatformId ? 2000 : 50;
+  }
+  /**
+   * Búsqueda y filtros que emite la tabla. NO hay orden por columnas (decisión de producto):
+   * el servidor siempre devuelve en orden de creación ascendente, la cuenta nueva va al final.
+   */
+  query: AccountListQuery = {};
+  private loadSeq = 0;
+
+  /**
+   * Cuentas activas de la plataforma de la cuenta abierta (con perfiles): destinos para
+   * "Reemplazar cuenta" y "Transferir venta". Se piden al abrir; ya no viaja toda la lista.
+   */
+  targetAccounts: StreamingAccountDTO[] = [];
+  private targetsSeq = 0;
 
   createPlatformOpen = false;
   editPlatformOpen = false;
@@ -121,38 +151,91 @@ export class CuentasPage implements OnInit {
   }
 
   ngOnInit() {
-    this.load(true);
+    // plataformas, primera página y etiquetas se piden a la vez (antes las etiquetas esperaban)
+    this.loadPlatforms();
+    this.loadAccounts(1);
+    this.loadLabels();
   }
 
-  // En load(): pasar platformId al fetch y quitar el filtro frontend
-  async load(showSpinner = false) {
-    if (showSpinner) this.loading = true;
-    this.errorMessage = '';
+  async loadPlatforms() {
+    if (!this.canPlatformsRead) return;
     try {
-      const [platforms, accounts] = await Promise.all([
-        this.canPlatformsRead
-          ? this.platformsApi.findAll()
-          : Promise.resolve([]),
-        this.canAccountsRead
-          ? this.accountsApi.findAll(1000, this.activePlatformId ?? undefined)
-          : Promise.resolve([]),
-      ]);
-      this.platforms = platforms;
-      this.accounts = accounts;
-
+      this.platforms = await this.platformsApi.findAll();
       if (
         this.activePlatformId &&
-        !platforms.some((p) => p.id === this.activePlatformId)
+        !this.platforms.some((p) => p.id === this.activePlatformId)
       ) {
         this.activePlatformId = null;
+        this.loadAccounts(1);
+        this.loadLabels();
       }
-
-      this.filteredAccounts = [...this.accounts];
-      await this.loadLabels();
     } catch (e: any) {
       this.errorMessage = parseApiError(e);
+    }
+  }
+
+  /**
+   * Pide UNA página al servidor. Si el usuario cambia filtros mientras llega una respuesta,
+   * la vieja se descarta (`loadSeq`).
+   * `silent`: refresco tras una acción; no atenúa la tabla ni mueve el scroll (las filas se
+   * actualizan en su lugar porque el orden es fijo y se rastrean por id).
+   */
+  async loadAccounts(page = this.currentPage, silent = false): Promise<void> {
+    if (!this.canAccountsRead) {
+      this.firstLoad = false;
+      return;
+    }
+    const seq = ++this.loadSeq;
+    if (!silent) this.loading = true;
+    this.errorMessage = '';
+    try {
+      const res = await this.accountsApi.findPage({
+        ...this.query,
+        platformId: this.activePlatformId ?? undefined,
+        page,
+        limit: this.pageSize,
+      });
+      if (seq !== this.loadSeq) return;
+      // Si se eliminó la última cuenta de la última página, retrocede una
+      if (res.data.length === 0 && page > 1 && res.meta.total > 0) {
+        return this.loadAccounts(res.meta.totalPages, silent);
+      }
+      this.accounts = res.data;
+      this.total = res.meta.total;
+      this.totalPages = res.meta.totalPages;
+      this.currentPage = res.meta.page;
+    } catch (e: any) {
+      if (seq !== this.loadSeq) return;
+      this.errorMessage = parseApiError(e);
     } finally {
-      if (showSpinner) this.loading = false;
+      if (seq === this.loadSeq) {
+        this.loading = false;
+        this.firstLoad = false;
+      }
+    }
+  }
+
+  /** Refresco silencioso de la página actual (crear, eliminar, reemplazar: cambian varias filas o el total) */
+  async load() {
+    await this.loadAccounts(this.currentPage, true);
+  }
+
+  /**
+   * Actualiza SOLO una fila (editar, renovar, cambiar clave, inactivar, vender un perfil): no recarga
+   * la tabla ni la reordena ni la vuelve a filtrar; la fila se queda donde estaba aunque ya no
+   * cumpla el filtro activo, para que el usuario no pierda de vista lo que acaba de tocar.
+   */
+  async refreshAccount(id: number | null | undefined) {
+    if (!id) return this.load();
+    try {
+      const fresh = await this.accountsApi.findOne(id);
+      this.accounts = this.accounts.map((a) =>
+        a.id === id
+          ? { ...fresh, platformId: fresh.platform?.id ?? a.platformId }
+          : a,
+      );
+    } catch {
+      await this.load(); // p. ej. la cuenta ya no existe
     }
   }
 
@@ -166,9 +249,33 @@ export class CuentasPage implements OnInit {
     }
   }
 
+  /** La tabla cambió búsqueda, filtros u orden → vuelve a la página 1 */
+  onQueryChange(q: AccountListQuery) {
+    this.query = q;
+    this.loadAccounts(1);
+  }
+
+  onPageChange(page: number) {
+    this.loadAccounts(page);
+  }
+
   onFilterChange(id: number | null) {
     this.activePlatformId = id;
-    this.load(true); // ← cambio de filtro = contexto nuevo, sí spinner
+    this.loadAccounts(1); // plataforma nueva = contexto nuevo
+    this.loadLabels();
+  }
+
+  /** Destinos (cuentas activas con perfiles) de la plataforma indicada, para los modales que los usan */
+  async loadTargets(platformId: number | undefined | null) {
+    const seq = ++this.targetsSeq;
+    this.targetAccounts = [];
+    if (!platformId) return;
+    try {
+      const list = await this.accountsApi.targets(platformId);
+      if (seq === this.targetsSeq) this.targetAccounts = list;
+    } catch {
+      if (seq === this.targetsSeq) this.targetAccounts = [];
+    }
   }
 
   openCreatePlatform() {
@@ -195,6 +302,7 @@ export class CuentasPage implements OnInit {
   onViewAccount(a: StreamingAccountDTO) {
     this.selectedAccount = a;
     this.viewAccountOpen = true;
+    this.loadTargets(a.platform?.id ?? a.platformId); // para "Transferir venta" dentro del panel
   }
 
   onEditAccount(a: StreamingAccountDTO) {
@@ -222,16 +330,24 @@ export class CuentasPage implements OnInit {
 
   async onPlatformChanged() {
     this.closeAll();
-    await this.load(); // ← CRUD, refresco silencioso
+    await Promise.all([this.loadPlatforms(), this.load()]); // ← CRUD, refresco silencioso
+  }
+
+  /** Crear/editar cuenta o cambio hecho desde el panel */
+  /** Editar datos: el servidor ya devolvió la cuenta, se reemplaza esa fila sin pedirla otra vez */
+  async onAccountEdited(fresh: StreamingAccountDTO | void) {
+    if (!fresh) return this.refreshAccount(this.selectedAccount?.id);
+    this.accounts = this.accounts.map((a) =>
+      a.id === fresh.id
+        ? { ...fresh, platformId: fresh.platform?.id ?? a.platformId }
+        : a,
+    );
   }
 
   async onAccountChanged() {
-    if (this.viewAccountOpen) {
-      await this.load();
-    } else {
-      this.closeAll();
-      await this.load();
-    }
+    const id = this.selectedAccount?.id; // null al crear una cuenta nueva
+    if (!this.viewAccountOpen) this.closeAll();
+    await (id ? this.refreshAccount(id) : this.load());
   }
 
   onRenewAccount(a: StreamingAccountDTO) {
@@ -240,10 +356,15 @@ export class CuentasPage implements OnInit {
     this.renewAccountOpen = true;
   }
 
-  async onAccountRenewed() {
+  /** Renovar: el servidor devuelve la cuenta ya renovada, se reemplaza esa fila sin pedirla otra vez */
+  onAccountRenewed(fresh: StreamingAccountDTO) {
     this.renewAccountOpen = false;
     this.selectedAccount = null;
-    await this.load();
+    this.accounts = this.accounts.map((a) =>
+      a.id === fresh.id
+        ? { ...fresh, platformId: fresh.platform?.id ?? a.platformId }
+        : a,
+    );
   }
 
   onReplaceAccount(a: StreamingAccountDTO) {
@@ -252,10 +373,15 @@ export class CuentasPage implements OnInit {
     this.replaceAccountOpen = true;
   }
 
-  async onAccountReplaced() {
+  /** Reemplazo de credenciales: solo cambia esa fila, sin recargar la tabla. */
+  onAccountReplaced(fresh: StreamingAccountDTO) {
     this.replaceAccountOpen = false;
     this.selectedAccount = null;
-    await this.load();
+    this.accounts = this.accounts.map((a) =>
+      a.id === fresh.id
+        ? { ...fresh, platformId: fresh.platform?.id ?? a.platformId }
+        : a,
+    );
   }
 
   onChangePassword(a: StreamingAccountDTO) {
@@ -265,9 +391,10 @@ export class CuentasPage implements OnInit {
   }
 
   async onPasswordChanged() {
+    const id = this.selectedAccount?.id;
     this.changePasswordOpen = false;
     this.selectedAccount = null;
-    await this.load();
+    await this.refreshAccount(id);
   }
 
   async confirmDeleteAccount() {
@@ -298,9 +425,10 @@ export class CuentasPage implements OnInit {
   }
 
   async onStatusChanged() {
+    const id = this.selectedAccount?.id;
     this.changeStatusOpen = false;
     this.selectedAccount = null;
-    await this.load();
+    await this.refreshAccount(id);
   }
 
   onManageLabels(p: StreamingPlatformDTO) {

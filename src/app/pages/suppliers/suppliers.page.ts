@@ -1,31 +1,32 @@
 import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '../../services/auth.service';
 import {
   SuppliersService,
   SupplierDTO,
+  SupplierSortBy,
+  SortOrder,
 } from '../../services/suppliers.service';
 import { parseApiError } from '../../utils/error.utils';
+import { agoLabel } from '../../utils/date.utils';
 
 import { CreateSupplierModal } from '../../modales/suppliers/create-supplier/create-supplier.modal';
 import { EditSupplierModal } from '../../modales/suppliers/edit-supplier/edit-supplier.modal';
-import { AdjustBalanceModal } from '../../modales/suppliers/adjust-balance/adjust-balance.modal';
 import { SupplierDrawerComponent } from '../../components/supplier-drawer/supplier-drawer.component';
 import { ConfirmActionModal } from '../../modales/confirmacion/confirm-action/confirm-action.modal';
-import { FormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-suppliers-page',
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     CreateSupplierModal,
     EditSupplierModal,
-    AdjustBalanceModal,
     SupplierDrawerComponent,
     ConfirmActionModal,
-    FormsModule,
   ],
   templateUrl: './suppliers.page.html',
   styleUrls: ['./suppliers.page.css'],
@@ -38,23 +39,41 @@ export class SuppliersPage implements OnInit {
   errorMessage = '';
   suppliers: SupplierDTO[] = [];
 
+  // Paginación
+  currentPage = 1;
+  totalPages = 1;
+  total = 0;
+  readonly pageSize = 50;
+
+  // Búsqueda y orden
+  search = '';
+  sortBy: SupplierSortBy = 'name';
+  sortOrder: SortOrder = 'asc';
+  private searchTimer: any;
+
+  readonly sortOptions: { value: SupplierSortBy; label: string }[] = [
+    { value: 'name', label: 'Por nombre' },
+    { value: 'lastPurchaseAt', label: 'Última compra' },
+    { value: 'activeAccounts', label: 'Cuentas activas' },
+    { value: 'totalPurchased', label: 'Total comprado' },
+  ];
+
+  // Modales
   createOpen = false;
   editOpen = false;
   deleteOpen = false;
-  balanceOpen = false;
   selected: SupplierDTO | null = null;
+  loadingDelete = false;
 
+  // Drawer
   drawerSupplier: SupplierDTO | null = null;
 
+  // Menú contextual
   menuOpen = false;
   menuSupplier: SupplierDTO | null = null;
   menuX = 0;
   menuY = 0;
   menuDirection: 'down' | 'up' = 'down';
-
-  loadingDelete = false;
-
-  searchText = '';
 
   get canCreate() {
     return this.auth.hasPermission('SUPPLIERS:CREATE');
@@ -70,16 +89,107 @@ export class SuppliersPage implements OnInit {
     this.load();
   }
 
-  async load() {
+  private loadSeq = 0;
+  /** true la primera vez (esqueleto); luego se conserva la tabla mientras recarga */
+  firstLoad = true;
+
+  async load(page = 1) {
+    const seq = ++this.loadSeq;
     this.loading = true;
     this.errorMessage = '';
+    this.currentPage = page;
     try {
-      this.suppliers = await this.api.findAll();
+      const res = await this.api.findAll({
+        search: this.search || undefined,
+        sortBy: this.sortBy,
+        sortOrder: this.sortOrder,
+        page,
+        limit: this.pageSize,
+      });
+      if (seq !== this.loadSeq) return; // llegó una respuesta más nueva: esta se descarta
+      this.suppliers = res.data;
+      this.total = res.meta.total;
+      this.totalPages = res.meta.totalPages;
     } catch (e: any) {
+      if (seq !== this.loadSeq) return;
       this.errorMessage = parseApiError(e);
     } finally {
-      this.loading = false;
+      if (seq === this.loadSeq) {
+        this.loading = false;
+        this.firstLoad = false;
+      }
     }
+  }
+
+  // ======================
+  // Búsqueda, orden, paginación
+  // ======================
+  onSearchChange() {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.load(1), 350);
+  }
+
+  /** Enter busca al instante, sin esperar el retardo */
+  searchNow() {
+    clearTimeout(this.searchTimer);
+    this.load(1);
+  }
+
+  clearSearch() {
+    this.search = '';
+    clearTimeout(this.searchTimer);
+    this.load(1);
+  }
+
+  onSortChange() {
+    this.load(1);
+  }
+
+  toggleSort(field: SupplierSortBy) {
+    if (this.sortBy === field) {
+      this.sortOrder = this.sortOrder === 'asc' ? 'desc' : 'asc';
+    } else {
+      this.sortBy = field;
+      this.sortOrder = 'asc';
+    }
+    this.load(1);
+  }
+
+  goToPage(page: number) {
+    if (page < 1 || page > this.totalPages) return;
+    this.load(page);
+  }
+
+  get rangeFrom() {
+    return this.total === 0 ? 0 : (this.currentPage - 1) * this.pageSize + 1;
+  }
+  get rangeTo() {
+    return Math.min(this.currentPage * this.pageSize, this.total);
+  }
+
+  readonly skeletonRows = Array.from({ length: 8 }, (_, i) => i);
+
+  /** Inicial para el avatar */
+  initial(s: SupplierDTO): string {
+    const m = (s.name || '?').trim().match(/[\p{L}\p{N}]/u);
+    return (m ? m[0] : '?').toUpperCase();
+  }
+
+  /** "hoy", "ayer", "hace 3 días"… (fecha sin hora: ver `agoLabel`) */
+  ago(iso?: string | null): string {
+    return agoLabel(iso, true);
+  }
+
+  // ======================
+  // Drawer
+  // ======================
+  openDrawer(s: SupplierDTO) {
+    this.closeMenu();
+    this.drawerSupplier = s;
+  }
+
+  closeDrawer() {
+    this.drawerSupplier = null;
   }
 
   private syncDrawer() {
@@ -88,17 +198,6 @@ export class SuppliersPage implements OnInit {
       (s) => s.id === this.drawerSupplier!.id,
     );
     if (refreshed) this.drawerSupplier = { ...refreshed };
-  }
-
-  // ======================
-  // Drawer
-  // ======================
-  openDrawer(s: SupplierDTO) {
-    this.drawerSupplier = s;
-  }
-
-  closeDrawer() {
-    this.drawerSupplier = null;
   }
 
   // ======================
@@ -116,15 +215,13 @@ export class SuppliersPage implements OnInit {
     const rect = target.getBoundingClientRect();
 
     const menuWidth = 192; // w-48
-    const approxMenuHeight = 140; // aproximado, solo para decidir si abre arriba o abajo
+    const approxMenuHeight = 110; // solo para decidir si abre arriba o abajo
     const padding = 8;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    // menuX representa el borde derecho del menú,
-    // porque usamos translateX(-100%)
+    // menuX es el borde derecho del menú (se usa translateX(-100%))
     let x = rect.right;
-
     if (x > vw - padding) x = vw - padding;
     if (x < menuWidth + padding) x = menuWidth + padding;
 
@@ -177,76 +274,55 @@ export class SuppliersPage implements OnInit {
     this.deleteOpen = true;
   }
 
-  openBalance(s: SupplierDTO) {
-    this.closeAll();
-    this.selected = s;
-    this.balanceOpen = true;
-  }
-
   closeAll() {
     this.createOpen = false;
     this.editOpen = false;
     this.deleteOpen = false;
-    this.balanceOpen = false;
     this.selected = null;
     this.closeMenu();
   }
 
   // ======================
-  // Eventos modales
+  // Eventos de modales
   // ======================
   onCreated() {
     this.closeAll();
-    this.load();
+    this.load(this.currentPage);
   }
 
   onUpdated() {
     this.closeAll();
-    this.load().then(() => this.syncDrawer());
+    this.load(this.currentPage).then(() => this.syncDrawer());
   }
 
-  onDeleted() {
-    this.closeAll();
-    this.load();
-    this.closeDrawer();
-  }
-
-  onBalanceUpdated() {
-    this.closeAll();
-    this.load().then(() => this.syncDrawer());
-  }
-
-  // ✅ Autosave de notas — sin recargar, solo actualiza el array local
+  // Autosave de notas desde el drawer: sin recargar, solo actualiza el arreglo local
   onNotesUpdated(notes: string, supplierId: number) {
-    // Actualizar el array siempre
     this.suppliers = this.suppliers.map((s) =>
       s.id === supplierId ? { ...s, notes } : s,
     );
-    // Actualizar drawer solo si sigue abierto con el mismo proveedor
     if (this.drawerSupplier?.id === supplierId) {
       this.drawerSupplier = { ...this.drawerSupplier, notes };
     }
   }
 
-  // Agrega método:
   async onDeleteConfirm() {
     if (!this.selected) return;
     this.loadingDelete = true;
     try {
       await this.api.remove(this.selected.id);
-      this.onDeleted();
+      this.closeAll();
+      this.closeDrawer();
+      // Si era el último de la página, retrocede una
+      const page =
+        this.suppliers.length === 1 && this.currentPage > 1
+          ? this.currentPage - 1
+          : this.currentPage;
+      this.load(page);
     } catch (e: any) {
+      this.closeAll();
       this.errorMessage = parseApiError(e);
     } finally {
       this.loadingDelete = false;
     }
-  }
-
-  get filteredSuppliers(): SupplierDTO[] {
-    const q = this.searchText.trim().toLowerCase();
-    if (!q) return this.suppliers;
-    return this.suppliers.filter((s) =>
-      `${s.name} ${s.contact}`.toLowerCase().includes(q),
-    );
   }
 }

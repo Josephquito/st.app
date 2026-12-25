@@ -11,6 +11,7 @@ import {
   SortOrder,
 } from '../../services/customers.service';
 import { parseApiError } from '../../utils/error.utils';
+import { agoLabel } from '../../utils/date.utils';
 
 import { CreateCustomerModal } from '../../modales/customers/create-customer/create-customer.modal';
 import { EditCustomerModal } from '../../modales/customers/edit-customer/edit-customer.modal';
@@ -200,29 +201,9 @@ export class CustomersPage implements OnInit {
     return (m ? m[0] : '?').toUpperCase();
   }
 
-  /** "hoy", "ayer", "hace 3 días", "hace 2 meses"… para ver de un vistazo qué tan reciente es */
+  /** "hoy", "ayer", "hace 3 días"… (ver `agoLabel` en utils/date.utils.ts) */
   ago(iso?: string | null, dateOnly = false): string {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    const now = new Date();
-    const dayMs = 86_400_000;
-    const a = dateOnly
-      ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-      : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const b = dateOnly
-      ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-      : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const days = Math.round((b - a) / dayMs);
-    if (days <= 0) return 'hoy';
-    if (days === 1) return 'ayer';
-    if (days < 30) return `hace ${days} días`;
-    if (days < 365) {
-      const m = Math.floor(days / 30);
-      return `hace ${m} ${m === 1 ? 'mes' : 'meses'}`;
-    }
-    const y = Math.floor(days / 365);
-    return `hace ${y} ${y === 1 ? 'año' : 'años'}`;
+    return agoLabel(iso, dateOnly);
   }
 
   toggleSort(field: CustomerSortBy) {

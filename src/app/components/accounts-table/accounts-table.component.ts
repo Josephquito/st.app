@@ -4,6 +4,7 @@ import {
   HostListener,
   inject,
   Input,
+  OnDestroy,
   Output,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -12,51 +13,42 @@ import {
   StreamingAccountDTO,
   AccountProfileDTO,
   StreamingAccountsService,
+  AccountListQuery,
+  AccountFilter,
+  ProfileAlert,
 } from '../../services/streaming-accounts.service';
-import {
-  AlertPipe,
-  StatusPipe,
-  getProfileDotColor,
-} from '../../pipes/status.pipe';
+import { StatusPipe, getProfileDotColor } from '../../pipes/status.pipe';
 import { StreamingLabelDTO } from '../../services/streaming-labels.service';
 import { parseISODate, todayISO } from '../../utils/date.utils';
 import { parseApiError } from '../../utils/error.utils';
 import { ToastService } from '../toast/toast.service';
 
-type AccountAlertFilter = '' | 'EXPIRED' | 'TODAY' | '1_3_DAYS' | 'MORE_3_DAYS';
-type ProfileAlertFilter =
-  | ''
-  | 'AVAILABLE'
-  | 'EXPIRED'
-  | 'TODAY'
-  | '1_3_DAYS'
-  | 'MORE_3_DAYS'
-  | 'PAUSED';
+type ProfileAlertFilter = '' | ProfileAlert;
 
 @Component({
   selector: 'app-accounts-table',
   standalone: true,
-  imports: [CommonModule, FormsModule, StatusPipe, AlertPipe],
+  imports: [CommonModule, FormsModule, StatusPipe],
   templateUrl: './accounts-table.component.html',
 })
-export class AccountsTableComponent {
+export class AccountsTableComponent implements OnDestroy {
   constructor(private api: StreamingAccountsService) {}
-  private _accounts: StreamingAccountDTO[] = [];
   private toast = inject(ToastService);
 
-  @Input() set accounts(value: StreamingAccountDTO[]) {
-    this._accounts = value;
-    this.recalcVisible();
-  }
-  get accounts(): StreamingAccountDTO[] {
-    return this._accounts;
-  }
-
+  /** Filas de la página actual (ya filtradas, ordenadas y paginadas por el servidor) */
+  @Input() accounts: StreamingAccountDTO[] = [];
   @Input() loading = false;
+  /** true solo la primera vez: se muestra el esqueleto; después se atenúa la tabla mientras recarga */
+  @Input() firstLoad = true;
   @Input() canUpdate = false;
   @Input() canDelete = false;
-  @Input() showLoadMore = false;
   @Input() labels: StreamingLabelDTO[] = [];
+
+  // Paginación (la maneja la página; aquí solo se muestra)
+  @Input() total = 0;
+  @Input() currentPage = 1;
+  @Input() totalPages = 1;
+  @Input() pageSize = 50;
 
   @Output() viewAccount = new EventEmitter<StreamingAccountDTO>();
   @Output() editAccount = new EventEmitter<StreamingAccountDTO>();
@@ -64,8 +56,11 @@ export class AccountsTableComponent {
   @Output() renewAccount = new EventEmitter<StreamingAccountDTO>();
   @Output() changePassword = new EventEmitter<StreamingAccountDTO>();
   @Output() deleteAccount = new EventEmitter<StreamingAccountDTO>();
-  @Output() refreshAccounts = new EventEmitter<void>();
-  @Output() loadMore = new EventEmitter<void>();
+  /** Cambió el estado de UNA cuenta (inactivar/reactivar): la página refresca solo esa fila */
+  @Output() refreshAccounts = new EventEmitter<number>();
+  /** Cambió búsqueda, filtros u orden → la página vuelve a pedir (siempre desde la página 1) */
+  @Output() queryChange = new EventEmitter<AccountListQuery>();
+  @Output() pageChange = new EventEmitter<number>();
 
   statusLoading = false;
 
@@ -77,18 +72,58 @@ export class AccountsTableComponent {
   menuDirection: 'down' | 'up' = 'down';
 
   searchText = '';
-  statusFilter: 'ACTIVE' | 'INACTIVE' | '' = '';
   labelFilter: number | '' = '';
-  accountAlertFilter: AccountAlertFilter = '';
+  /** Filtro de la cuenta: SELECCIÓN ÚNICA (volver a pulsar el chip lo quita) */
+  accountFilter: '' | AccountFilter = '';
   profileAlertFilter: ProfileAlertFilter = '';
-  visibleAccountsList: StreamingAccountDTO[] = [];
   copiedAccountId: number | null = null;
 
-  readonly statusOptions = [
-    { value: '' as const, label: 'Todos' },
-    { value: 'ACTIVE' as const, label: 'Activa' },
-    { value: 'INACTIVE' as const, label: 'Inactiva' },
+  private searchTimer: any;
+
+  /** Chips de la cuenta, en una sola fila y de selección única (no se pueden combinar) */
+  readonly accountChips: {
+    value: AccountFilter;
+    label: string;
+    activeClass: string;
+    title: string;
+  }[] = [
+    {
+      value: 'ACTIVE',
+      label: 'Activas',
+      activeClass: 'badge-neutral',
+      title: 'Activas y todavía no vencidas',
+    },
+    {
+      value: 'TODAY',
+      label: 'Vence hoy',
+      activeClass: 'badge-warning',
+      title: 'Activas que vencen hoy',
+    },
+    {
+      value: '1_3_DAYS',
+      label: '1-3 días',
+      activeClass: 'badge-warning',
+      title: 'Activas a las que les faltan de 1 a 3 días',
+    },
+    {
+      value: 'EXPIRED',
+      label: 'Vencidas',
+      activeClass: 'badge-error',
+      title: 'Ya vencieron (no incluye las inactivas)',
+    },
+    {
+      value: 'INACTIVE',
+      label: 'Inactivas',
+      activeClass: 'badge-neutral',
+      title: 'Pausadas a mano',
+    },
   ];
+
+  readonly skeletonRows = Array.from({ length: 10 }, (_, i) => i);
+
+  ngOnDestroy() {
+    clearTimeout(this.searchTimer);
+  }
 
   // ── Menú ──────────────────────────────────────────────────────────────────
 
@@ -123,7 +158,7 @@ export class AccountsTableComponent {
       } else if (account.status === 'INACTIVE') {
         await this.api.reactivate(account.id);
       }
-      this.refreshAccounts.emit();
+      this.refreshAccounts.emit(account.id);
     } catch (err) {
       this.toast.error(parseApiError(err));
     } finally {
@@ -152,57 +187,80 @@ export class AccountsTableComponent {
     this.closeMenu();
   }
 
-  // ── Filtros ───────────────────────────────────────────────────────────────
+  // ── Búsqueda, filtros, orden y páginas (todo lo resuelve el servidor) ─────
 
-  setStatusFilter(value: 'ACTIVE' | 'INACTIVE' | '') {
-    this.statusFilter = value;
+  /** Arma lo que se le pide al servidor y avisa a la página */
+  private emitQuery() {
+    this.queryChange.emit({
+      search: this.searchText.trim() || undefined,
+      account: this.accountFilter || undefined,
+      profileAlert: this.profileAlertFilter || undefined,
+      labelId: this.labelFilter || undefined,
+    });
+  }
+
+  /** Escribe en el buscador: espera 350 ms sin teclear para pedir */
+  onSearchInput() {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.emitQuery(), 350);
+  }
+
+  /** Enter busca al instante */
+  searchNow() {
+    clearTimeout(this.searchTimer);
+    this.emitQuery();
+  }
+
+  clearSearch() {
     this.searchText = '';
-    this.recalcVisible();
+    clearTimeout(this.searchTimer);
+    this.emitQuery();
   }
 
   setLabelFilter(value: number | '') {
     this.labelFilter = value;
-    this.searchText = '';
-    this.recalcVisible();
+    this.emitQuery();
   }
 
-  setAccountAlertFilter(value: AccountAlertFilter) {
-    this.accountAlertFilter = this.accountAlertFilter === value ? '' : value;
-    this.searchText = '';
-    this.recalcVisible();
+  /** Un solo chip de cuenta a la vez; pulsar el activo vuelve a "todas" */
+  setAccountFilter(value: AccountFilter) {
+    this.accountFilter = this.accountFilter === value ? '' : value;
+    this.emitQuery();
   }
 
   setProfileAlertFilter(value: ProfileAlertFilter) {
     this.profileAlertFilter = this.profileAlertFilter === value ? '' : value;
-    this.searchText = '';
-    this.recalcVisible();
-  }
-
-  onFilterChange() {
-    this.statusFilter = '';
-    this.accountAlertFilter = '';
-    this.profileAlertFilter = '';
-    this.labelFilter = '';
-    this.recalcVisible();
+    this.emitQuery();
   }
 
   clearFilters() {
     this.searchText = '';
-    this.statusFilter = '';
-    this.accountAlertFilter = '';
+    this.accountFilter = '';
     this.profileAlertFilter = '';
     this.labelFilter = '';
-    this.recalcVisible();
+    clearTimeout(this.searchTimer);
+    this.emitQuery();
   }
 
   hasActiveFilters(): boolean {
     return !!(
       this.searchText ||
-      this.statusFilter ||
-      this.accountAlertFilter ||
+      this.accountFilter ||
       this.profileAlertFilter ||
       this.labelFilter
     );
+  }
+
+  goToPage(page: number) {
+    if (page < 1 || page > this.totalPages || page === this.currentPage) return;
+    this.pageChange.emit(page);
+  }
+
+  get rangeFrom() {
+    return this.total === 0 ? 0 : (this.currentPage - 1) * this.pageSize + 1;
+  }
+  get rangeTo() {
+    return Math.min(this.currentPage * this.pageSize, this.total);
   }
 
   // ── Helpers UI ────────────────────────────────────────────────────────────
@@ -227,96 +285,27 @@ export class AccountsTableComponent {
     return a.id;
   }
 
-  // ── Match filters ─────────────────────────────────────────────────────────
-
-  private getAccountAlertGroup(
-    cutoffDate: string | null | undefined,
-  ): 'EXPIRED' | 'TODAY' | '1_3_DAYS' | 'MORE_3_DAYS' | 'NONE' {
-    const days = this.daysRemaining(cutoffDate);
-    if (days === null) return 'NONE';
-    if (days < 0) return 'EXPIRED';
-    if (days === 0) return 'TODAY';
-    if (days <= 3) return '1_3_DAYS';
-    return 'MORE_3_DAYS';
-  }
-
-  private matchesAccountAlertFilter(a: StreamingAccountDTO): boolean {
-    if (!this.accountAlertFilter) return true;
-    return this.getAccountAlertGroup(a.cutoffDate) === this.accountAlertFilter;
-  }
-
-  private matchesProfileAlertFilter(a: StreamingAccountDTO): boolean {
-    if (!this.profileAlertFilter) return true;
-    const profiles = a.profiles ?? [];
-
-    switch (this.profileAlertFilter) {
-      case 'AVAILABLE':
-        return profiles.some((p) => p.status === 'AVAILABLE');
-      case 'PAUSED':
-        return profiles.some((p) => p.sales?.[0]?.status === 'PAUSED');
-      case 'EXPIRED':
-        return profiles.some((p) => {
-          const sale = p.sales?.[0];
-          if (!sale || p.status !== 'SOLD') return false;
-          const days = this.daysRemaining(sale.cutoffDate);
-          return days !== null && days < 0;
-        });
-      case 'TODAY':
-        return profiles.some((p) => {
-          const sale = p.sales?.[0];
-          if (!sale || p.status !== 'SOLD') return false;
-          return this.daysRemaining(sale.cutoffDate) === 0;
-        });
-      case '1_3_DAYS':
-        return profiles.some((p) => {
-          const sale = p.sales?.[0];
-          if (!sale || p.status !== 'SOLD') return false;
-          const days = this.daysRemaining(sale.cutoffDate);
-          return days !== null && days >= 1 && days <= 3;
-        });
-      case 'MORE_3_DAYS':
-        return profiles.some((p) => {
-          const sale = p.sales?.[0];
-          if (!sale || p.status !== 'SOLD') return false;
-          const days = this.daysRemaining(sale.cutoffDate);
-          return days !== null && days > 3;
-        });
-      default:
-        return true;
-    }
-  }
-
-  // ── Recalc — orden fijo, solo filtra ─────────────────────────────────────
-
-  private recalcVisible() {
-    const q = this.searchText.trim().toLowerCase();
-
-    this.visibleAccountsList = this._accounts.filter((a) => {
-      const matchSearch = q
-        ? [a.platform?.name, a.email, a.password, a.supplier?.name, a.status]
-            .join(' ')
-            .toLowerCase()
-            .includes(q)
-        : true;
-
-      const matchStatus = this.statusFilter
-        ? a.status?.toUpperCase() === this.statusFilter
-        : true;
-
-      const matchLabel = this.labelFilter
-        ? (a.profiles ?? []).some(
-            (p) => (p as any).labelId === this.labelFilter,
-          )
-        : true;
-
-      return (
-        matchSearch &&
-        matchStatus &&
-        matchLabel &&
-        this.matchesAccountAlertFilter(a) &&
-        this.matchesProfileAlertFilter(a)
-      );
-    });
+  /**
+   * Fecha de corte de la cuenta → texto y color del chip:
+   *   más de 3 días "Queda 30d" · 1 a 3 días "Falta 3d" · hoy "Vence hoy" · pasada "Vencida 2d".
+   * Una cuenta INACTIVA se muestra en gris (no se está vendiendo).
+   */
+  cutoffChip(a: StreamingAccountDTO): { label: string; badgeClass: string } {
+    const days = this.daysRemaining(a.cutoffDate);
+    if (days === null) return { label: '—', badgeClass: 'badge-ghost' };
+    const label =
+      days < 0
+        ? `Vencida ${Math.abs(days)}d`
+        : days === 0
+          ? 'Vence hoy'
+          : days <= 3
+            ? `Falta ${days}d`
+            : `Queda ${days}d`;
+    if (a.status === 'INACTIVE') return { label, badgeClass: 'badge-ghost' };
+    if (days < 0) return { label, badgeClass: 'badge-error opacity-60' };
+    if (days === 0) return { label, badgeClass: 'badge-error' };
+    if (days <= 3) return { label, badgeClass: 'badge-warning' };
+    return { label, badgeClass: 'badge-success' };
   }
 
   // ── Dots ──────────────────────────────────────────────────────────────────

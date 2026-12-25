@@ -4,6 +4,7 @@ import {
   Input,
   OnChanges,
   Output,
+  SimpleChanges,
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -13,17 +14,11 @@ import {
   StreamingAccountDTO,
 } from '../../../services/streaming-accounts.service';
 import { parseApiError } from '../../../utils/error.utils';
-import {
-  todayISO,
-  parseISODate,
-  toISODate,
-  addDays,
-  addMonths,
-} from '../../../utils/date.utils';
 
-type ReplaceMode = 'credentials' | 'paid' | 'inventory' | null;
-type PeriodMonths = 1 | 3 | 6 | 12 | null;
-
+/**
+ * Reemplazo de credenciales: el proveedor entregó otro correo/clave para la misma cuenta.
+ * No cambia fechas, costo ni perfiles; deja constancia del cambio (distinto de "Editar").
+ */
 @Component({
   selector: 'app-replace-account-modal',
   standalone: true,
@@ -31,238 +26,70 @@ type PeriodMonths = 1 | 3 | 6 | 12 | null;
   templateUrl: './replace-account.modal.html',
 })
 export class ReplaceAccountModal implements OnChanges {
-  api = inject(StreamingAccountsService);
+  private api = inject(StreamingAccountsService);
 
   @Input() open = false;
   @Input() account: StreamingAccountDTO | null = null;
-  @Input() accounts: StreamingAccountDTO[] = []; // todas las cuentas para el inventario
 
   @Output() close = new EventEmitter<void>();
-  @Output() replaced = new EventEmitter<void>();
+  /** La cuenta ya actualizada, para que la tabla cambie solo esa fila. */
+  @Output() replaced = new EventEmitter<StreamingAccountDTO>();
 
   loading = false;
   errorMessage = '';
-
-  mode: ReplaceMode = null;
-
-  // campos compartidos
   email = '';
   password = '';
   note = '';
+  private wasOpen = false;
 
-  // modo paid
-  totalCost = '';
-  purchaseDate = '';
-  periodMonths: PeriodMonths = null;
-  periodDays: number | null = 30;
-  durationDays = 30;
-  cutoffDate = '';
-
-  replacementAccountId: number | null = null;
-
-  // =========================
-  // Lifecycle
-  // =========================
-  ngOnChanges() {
-    if (this.open) {
+  ngOnChanges(_: SimpleChanges) {
+    if (this.open && !this.wasOpen) {
       this.errorMessage = '';
-      if (!this.purchaseDate) this.purchaseDate = todayISO();
-      if (this.periodDays == null) this.periodDays = 30;
-      this.recalcCutoffDate();
+      this.loading = false;
+      this.email = '';
+      this.password = '';
+      this.note = '';
     }
+    this.wasOpen = this.open;
   }
 
-  // =========================
-  // Costo y fechas
-  // =========================
-  onTotalCostChange(value: string) {
-    if (value == null) {
-      this.totalCost = '';
-      return;
-    }
-    let s = value.replace(/[^0-9.,]/g, '');
-    if (s.includes(',') && s.includes('.'))
-      s = s.replace(/\./g, '').replace(',', '.');
-    if (s.includes(',') && !s.includes('.')) s = s.replace(',', '.');
-    const parts = s.split('.');
-    if (parts.length > 2) s = parts.shift()! + '.' + parts.join('');
-    this.totalCost = s;
+  get canSubmit() {
+    return !this.loading && this.email.trim().length >= 3 && !!this.password;
   }
 
-  recalcCutoffDate() {
-    const base = parseISODate(todayISO());
-    if (!base) {
-      this.cutoffDate = '';
-      this.durationDays = 0;
-      return;
-    }
-
-    const days = this.periodDays === null ? null : Number(this.periodDays);
-    if (Number.isFinite(days as number) && (days as number) >= 1) {
-      this.durationDays = days as number;
-      this.cutoffDate = toISODate(addDays(base, this.durationDays));
-      return;
-    }
-
-    if (this.periodMonths !== null) {
-      const end = addMonths(base, this.periodMonths);
-      this.cutoffDate = toISODate(end);
-      this.durationDays = Math.max(
-        1,
-        Math.ceil((end.getTime() - base.getTime()) / (1000 * 60 * 60 * 24)),
-      );
-      return;
-    }
-
-    this.cutoffDate = '';
-    this.durationDays = 0;
-  }
-
-  onPeriodMonthsChange(value: any) {
-    const v = value === null ? null : Number(value);
-    this.periodMonths =
-      v === 1 || v === 3 || v === 6 || v === 12 ? (v as 1 | 3 | 6 | 12) : null;
-    if (this.periodMonths !== null) this.periodDays = null;
-    this.recalcCutoffDate();
-  }
-
-  onPeriodDaysChange(value: any) {
-    const raw = value === '' || value === null ? null : Number(value);
-    if (!Number.isFinite(raw as number) || (raw as number) < 1) {
-      this.periodDays = null;
-      this.recalcCutoffDate();
-      return;
-    }
-    this.periodDays = raw as number;
-    this.periodMonths = null;
-    this.recalcCutoffDate();
-  }
-
-  // =========================
-  // Modal
-  // =========================
-  reset() {
-    this.errorMessage = '';
-    this.loading = false;
-    this.mode = null;
-    this.email = '';
-    this.password = '';
-    this.note = '';
-    this.totalCost = '';
-    this.purchaseDate = todayISO();
-    this.periodMonths = null;
-    this.periodDays = 30;
-    this.durationDays = 30;
-    this.cutoffDate = '';
-    this.replacementAccountId = null;
-    this.recalcCutoffDate();
+  get unchanged() {
+    return (
+      !!this.account &&
+      this.email.trim() === this.account.email &&
+      this.password === this.account.password
+    );
   }
 
   onClose() {
-    this.reset();
+    if (this.loading) return;
     this.close.emit();
   }
 
   async submit() {
-    if (!this.account || !this.mode) return;
+    if (!this.account || !this.canSubmit) return;
+    if (this.unchanged) {
+      this.errorMessage = 'Las credenciales nuevas son iguales a las actuales.';
+      return;
+    }
+    this.loading = true;
     this.errorMessage = '';
-
     try {
-      this.loading = true;
-
-      if (this.mode === 'credentials') {
-        if (!this.email.trim()) {
-          this.errorMessage = 'Email requerido.';
-          return;
-        }
-        if (!this.password.trim()) {
-          this.errorMessage = 'Clave requerida.';
-          return;
-        }
-        await this.api.replaceCredentials(this.account.id, {
-          email: this.email.trim(),
-          password: this.password,
-          note: this.note.trim() || undefined,
-        });
-      }
-
-      if (this.mode === 'paid') {
-        if (!this.email.trim()) {
-          this.errorMessage = 'Email requerido.';
-          return;
-        }
-        if (!this.password.trim()) {
-          this.errorMessage = 'Clave requerida.';
-          return;
-        }
-        if (!this.totalCost) {
-          this.errorMessage = 'Costo total requerido.';
-          return;
-        }
-        if (!this.durationDays || this.durationDays <= 0) {
-          this.errorMessage = 'Duración inválida.';
-          return;
-        }
-        if (!this.cutoffDate) {
-          this.errorMessage = 'Fecha de corte inválida.';
-          return;
-        }
-
-        const today = new Date().toISOString();
-        await this.api.replacePaid(this.account.id, {
-          email: this.email.trim(),
-          password: this.password,
-          purchaseDate: todayISO(), // ← directo
-          durationDays: this.durationDays,
-          totalCost: this.totalCost,
-          note: this.note.trim() || undefined,
-        });
-      }
-
-      if (this.mode === 'inventory') {
-        if (!this.replacementAccountId) {
-          this.errorMessage = 'Selecciona una cuenta de reemplazo.';
-          return;
-        }
-        await this.api.replaceFromInventory(this.account.id, {
-          replacementAccountId: this.replacementAccountId,
-          note: this.note.trim() || undefined,
-        });
-      }
-
-      this.replaced.emit();
-      this.onClose();
-    } catch (e: any) {
+      const fresh = await this.api.replaceCredentials(this.account.id, {
+        email: this.email.trim(),
+        password: this.password,
+        note: this.note.trim() || undefined,
+      });
+      this.replaced.emit(fresh);
+      this.loading = false;
+      this.close.emit();
+    } catch (e) {
       this.errorMessage = parseApiError(e);
-    } finally {
       this.loading = false;
     }
-  }
-
-  get inventoryOptions(): StreamingAccountDTO[] {
-    if (!this.account) return [];
-    const soldCount = (this.account.profiles ?? []).filter(
-      (p) => p.status === 'SOLD',
-    ).length;
-
-    const currentPlatformId =
-      this.account.platformId ?? (this.account as any).platform?.id;
-
-    return this.accounts.filter((a) => {
-      if (a.id === this.account!.id) return false;
-      if (a.status !== 'ACTIVE') return false;
-
-      const aPlatformId = a.platformId ?? (a as any).platform?.id;
-      if (aPlatformId !== currentPlatformId) return false;
-
-      const available = (a.profiles ?? []).filter(
-        (p) => p.status === 'AVAILABLE',
-      ).length;
-      return available >= soldCount;
-    });
-  }
-
-  availableCount(a: StreamingAccountDTO): number {
-    return (a.profiles ?? []).filter((p) => p.status === 'AVAILABLE').length;
   }
 }
