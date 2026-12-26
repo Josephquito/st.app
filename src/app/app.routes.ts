@@ -59,6 +59,15 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'profiles/paused',
+    canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
+    data: { permissions: ['STREAMING_SALES:READ'] },
+    loadComponent: () =>
+      import('./pages/ventas-en-pausa/ventas-en-pausa.page').then(
+        (m) => m.VentasEnPausaPage,
+      ),
+  },
+  {
     path: 'profiles',
     canActivate: [AuthGuard, CompanySelectedGuard, PermissionGuard],
     data: { permissions: ['STREAMING_ACCOUNTS:READ'] },

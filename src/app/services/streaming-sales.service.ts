@@ -6,6 +6,52 @@ import { environment } from '../../environments/environment';
 export type SaleStatus = 'ACTIVE' | 'EXPIRED' | 'PAUSED' | 'CLOSED';
 export type RenewalMessageStatus = 'NOT_APPLICABLE' | 'PENDING' | 'SENT';
 
+export type PausedAccountStatus = 'DELETED' | 'EXPIRED' | 'INACTIVE' | 'ACTIVE';
+
+/** Una venta pausada con su cuenta (aunque esté eliminada), para el panel de ventas en pausa */
+export type PausedSaleDTO = {
+  id: number;
+  accountId: number;
+  accountEmail: string;
+  accountStatus: PausedAccountStatus;
+  platformId: number;
+  platformName: string;
+  customerId: number | null;
+  customerName: string | null;
+  customerContact: string | null;
+  profileNo: number;
+  /** Días que todavía se le deben al cliente */
+  daysLeft: number | null;
+  credit: string | null;
+  pausedAt: string | null;
+  cutoffDate: string;
+  salePrice: string;
+  daysAssigned: number;
+  /** Otras ventas ACTIVAS del mismo cliente en la misma plataforma (probable reemplazo sin cerrar la pausa) */
+  otherCount: number;
+  otherEmail: string | null;
+  otherCutoff: string | null;
+};
+
+export type PausedSalesDTO = {
+  page: number;
+  limit: number;
+  total: number;
+  totalDays: number;
+  totalCredit: string;
+  byAccountStatus: Partial<Record<PausedAccountStatus, number>>;
+  replacedCount: number;
+  items: PausedSaleDTO[];
+};
+
+export type PausedSalesQuery = {
+  search?: string;
+  accountStatus?: PausedAccountStatus | null;
+  platformId?: number | null;
+  replaced?: boolean;
+  page?: number;
+};
+
 export type StreamingSaleDTO = {
   id: number;
   companyId?: number;
@@ -99,6 +145,19 @@ export class StreamingSalesService {
   update(id: number, dto: UpdateStreamingSaleDto): Promise<StreamingSaleDTO> {
     return firstValueFrom(
       this.http.patch<StreamingSaleDTO>(`${this.base}/${id}`, dto),
+    );
+  }
+
+  // Panel de ventas en pausa (con la cuenta aunque esté eliminada)
+  paused(query: PausedSalesQuery): Promise<PausedSalesDTO> {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === null || v === '' || v === false) continue;
+      if (k === 'page' && v === 1) continue;
+      params = params.set(k, String(v));
+    }
+    return firstValueFrom(
+      this.http.get<PausedSalesDTO>(`${this.base}/paused`, { params }),
     );
   }
 

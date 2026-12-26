@@ -1,0 +1,210 @@
+<div class="page">
+  <div class="header">
+    <div>
+      <h1 class="title">Ventas en pausa</h1>
+      <p class="subtitle">
+        Ventas pausadas con días que todavía se les deben a los clientes,
+        incluso si la cuenta ya fue eliminada. Revísalas una por una y vacía el
+        perfil para cerrarlas.
+      </p>
+    </div>
+    <a routerLink="/profiles" class="btn btn-ghost btn-sm">← Perfiles</a>
+  </div>
+
+  <div *ngIf="errorMessage" class="alert alert-error mb-4">
+    <span>{{ errorMessage }}</span>
+  </div>
+
+  <!-- Resumen -->
+  <div *ngIf="data" class="flex flex-wrap gap-3 mb-4">
+    <div
+      class="stat bg-base-100 border border-base-200 rounded-xl px-5 py-3 shadow-sm"
+    >
+      <div class="stat-title text-xs">Ventas en pausa</div>
+      <div class="stat-value text-lg">{{ data.total | number }}</div>
+      <div class="stat-desc">con los filtros actuales</div>
+    </div>
+    <div
+      class="stat bg-base-100 border border-base-200 rounded-xl px-5 py-3 shadow-sm"
+    >
+      <div class="stat-title text-xs">Días adeudados</div>
+      <div class="stat-value text-lg">{{ data.totalDays | number }}</div>
+      <div class="stat-desc">
+        crédito $ {{ +data.totalCredit | number: "1.2-2" }}
+      </div>
+    </div>
+    <div
+      class="stat bg-base-100 border border-base-200 rounded-xl px-5 py-3 shadow-sm"
+    >
+      <div class="stat-title text-xs">Cliente ya con otra venta activa</div>
+      <div class="stat-value text-lg text-info">
+        {{ data.replacedCount | number }}
+      </div>
+      <div class="stat-desc">probables reemplazos sin cerrar</div>
+    </div>
+  </div>
+
+  <!-- Filtros -->
+  <div class="flex flex-wrap items-center gap-3 mb-4">
+    <div class="join">
+      <button
+        *ngFor="let c of chips"
+        type="button"
+        class="btn btn-sm join-item"
+        [class.btn-neutral]="accountStatus === c.value"
+        (click)="pick(c.value)"
+      >
+        {{ c.label }}
+        <span *ngIf="count(c) !== null" class="opacity-60"
+          >({{ count(c) | number }})</span
+        >
+      </button>
+    </div>
+    <button
+      type="button"
+      class="btn btn-sm"
+      [class.btn-info]="replaced"
+      [class.btn-outline]="!replaced"
+      (click)="toggleReplaced()"
+      title="El cliente ya tiene otra venta activa en la misma plataforma"
+    >
+      Ya tiene otra venta activa
+    </button>
+    <select
+      class="select select-bordered select-sm w-48"
+      [(ngModel)]="platformId"
+      (ngModelChange)="changed()"
+    >
+      <option [ngValue]="null">Todas las plataformas</option>
+      <option *ngFor="let p of platforms" [ngValue]="p.id">{{ p.name }}</option>
+    </select>
+    <input
+      class="input input-bordered input-sm w-64"
+      placeholder="Cuenta, cliente o contacto..."
+      [(ngModel)]="q"
+      (ngModelChange)="onSearch()"
+    />
+    <button
+      *ngIf="hasFilters"
+      class="btn btn-ghost btn-sm"
+      (click)="clearFilters()"
+    >
+      Limpiar
+    </button>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <thead>
+          <tr>
+            <th>Cuenta</th>
+            <th>Plataforma</th>
+            <th>Cliente</th>
+            <th>Perfil</th>
+            <th class="text-right">Días debidos</th>
+            <th>Pausada</th>
+            <th>Otra venta del cliente</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading && !data">
+            <td colspan="8" class="text-center py-8">
+              <span class="loading loading-spinner"></span>
+            </td>
+          </tr>
+          <tr *ngIf="data && data.items.length === 0">
+            <td colspan="8" class="text-center py-8 opacity-60">
+              No hay ventas en pausa con estos filtros.
+            </td>
+          </tr>
+          <tr *ngFor="let s of data?.items" class="hover">
+            <td>
+              <div class="font-mono text-xs">{{ s.accountEmail }}</div>
+              <span
+                class="badge badge-xs mt-1"
+                [ngClass]="statusClass(s.accountStatus)"
+                >{{ statusLabel(s.accountStatus) }}</span
+              >
+            </td>
+            <td>{{ s.platformName }}</td>
+            <td>
+              <div>{{ s.customerName || "—" }}</div>
+              <div class="text-xs opacity-50">{{ s.customerContact }}</div>
+            </td>
+            <td>{{ s.profileNo }}</td>
+            <td class="text-right">
+              <div class="font-semibold">{{ s.daysLeft ?? 0 }}</div>
+              <div class="text-xs opacity-50">
+                $ {{ +(s.credit || 0) | number: "1.2-2" }}
+              </div>
+            </td>
+            <td>{{ s.pausedAt ? fmtDate(s.pausedAt) : "—" }}</td>
+            <td>
+              <ng-container *ngIf="s.otherCount > 0; else sinOtra">
+                <span class="badge badge-info badge-sm">Sí</span>
+                <div class="text-xs opacity-60 mt-1">
+                  {{ s.otherEmail }} · hasta {{ fmtDate(s.otherCutoff) }}
+                  <span *ngIf="s.otherCount > 1">
+                    (+{{ s.otherCount - 1 }})</span
+                  >
+                </div>
+              </ng-container>
+              <ng-template #sinOtra
+                ><span class="opacity-40">—</span></ng-template
+              >
+            </td>
+            <td class="text-right">
+              <button
+                *ngIf="canClose"
+                type="button"
+                class="btn btn-xs btn-outline btn-error"
+                (click)="askClose(s)"
+              >
+                Vaciar perfil
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div
+      *ngIf="data && pages > 1"
+      class="flex items-center justify-between px-4 py-3 border-t border-base-200"
+    >
+      <span class="text-sm opacity-60"
+        >Página {{ page }} de {{ pages }} · {{ data.total | number }}
+        ventas</span
+      >
+      <div class="join">
+        <button
+          class="btn btn-sm join-item"
+          [disabled]="page <= 1"
+          (click)="go(page - 1)"
+        >
+          «
+        </button>
+        <button
+          class="btn btn-sm join-item"
+          [disabled]="page >= pages"
+          (click)="go(page + 1)"
+        >
+          »
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<app-confirm-action-modal
+  [open]="!!toClose"
+  title="Vaciar el perfil y cerrar la venta"
+  [message]="confirmMessage"
+  confirmLabel="Sí, vaciar perfil"
+  [danger]="true"
+  [loading]="closing"
+  (confirm)="confirmClose()"
+  (cancel)="toClose = null"
+/>

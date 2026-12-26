@@ -9,6 +9,13 @@
         }}
       </p>
     </div>
+    <a
+      *ngIf="auth.hasPermission('STREAMING_SALES:READ')"
+      routerLink="/profiles/paused"
+      class="btn btn-ghost btn-sm"
+    >
+      Ventas en pausa
+    </a>
   </div>
 
   <!-- Error -->

@@ -1,6 +1,7 @@
 import { Component, OnInit, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import {
   StreamingAccountsService,
@@ -33,6 +34,7 @@ type SortDir = 'asc' | 'desc';
   selector: 'app-all-profiles-page',
   standalone: true,
   imports: [
+    RouterLink,
     CommonModule,
     FormsModule,
     AlertPipe,
@@ -48,7 +50,7 @@ type SortDir = 'asc' | 'desc';
   styleUrl: './all-profiles-page.component.css',
 })
 export class AllProfilesPageComponent implements OnInit {
-  private auth = inject(AuthService);
+  auth = inject(AuthService);
   private accountsApi = inject(StreamingAccountsService);
   private salesApi = inject(StreamingSalesService);
   private platformsApi = inject(StreamingPlatformsService);
